@@ -4,7 +4,8 @@
     canvas.style.width=W+'px'; canvas.style.height=H+'px';
     ctx.setTransform(dpr,0,0,dpr,0,0);
   }`;const newResize=`function resize(){
-    const sceneScale=matchMedia('(pointer:coarse)').matches?1.18:1.25;
+    const touchInput=matchMedia('(pointer:coarse),(any-pointer:coarse),(hover:none)').matches||(typeof navigator!=='undefined'&&navigator.maxTouchPoints>0);
+    const sceneScale=touchInput?Math.max(1.18,900/Math.max(1,innerHeight),460/Math.max(1,innerWidth)):1.25;
     W=innerWidth*sceneScale; H=innerHeight*sceneScale; dpr=Math.min(devicePixelRatio||1,2);
     canvas.width=W*dpr; canvas.height=H*dpr;
     canvas.style.width=innerWidth+'px'; canvas.style.height=innerHeight+'px';
@@ -1380,4 +1381,215 @@ h=(function shieldRepairAndHiddenWeapons(html){
   return html;
 })(h);
 
-const touch=`<style>#ipadTouch{display:none;position:fixed;z-index:99999;left:0;right:0;bottom:max(12px,env(safe-area-inset-bottom));padding:0 18px;justify-content:space-between;pointer-events:none}.itc{display:flex;gap:9px}.itb{pointer-events:auto;touch-action:none;-webkit-user-select:none;user-select:none;width:66px;height:66px;border-radius:50%;border:1px solid rgba(120,235,255,.5);background:rgba(5,15,38,.68);color:#fff;font:bold 19px Arial;display:flex;align-items:center;justify-content:center;box-shadow:0 0 18px rgba(70,220,255,.14);backdrop-filter:blur(8px)}.itb:active{transform:scale(.92)}#ipadTouch .itb{padding:0;flex-shrink:0}#ipadTouch .itb svg{width:70%;height:70%;pointer-events:none;filter:drop-shadow(0 0 4px #65f7ff66)}#ipadTouch .swordBtn{border-color:#80e6ff}#ipadTouch .laserBtn{border-color:#ff8bb9}#ipadTouch .laserBtn svg{filter:drop-shadow(0 0 4px #ff4b9299)}@media(pointer:coarse),(hover:none){#ipadTouch{display:flex}}@media(pointer:coarse) and (max-height:700px){.itb{width:58px;height:58px;font-size:17px}#ipadTouch{padding:0 10px}}</style><div id="ipadTouch"><div class="itc"><button class="itb" data-code="ArrowLeft">◀</button><button class="itb" data-code="ArrowRight">▶</button></div><div class="itc"><button class="itb" data-code="ArrowDown">✦</button><button type="button" class="itb swordBtn" data-code="KeyS" aria-label="Sword attack" title="Sword attack"><svg viewBox="0 0 48 48" aria-hidden="true" focusable="false"><path d="M12 34 8 38l3 3 4-4 4 3 4-4-5-5 17-17 7-11-11 7-17 17-5-5-4 4Z" fill="#9defff" stroke="#eaffff" stroke-width="1.5" stroke-linejoin="round"/><path d="m18 31 17-17 7-11-21 22Z" fill="#4388c7"/><path d="m9 25 14 14" stroke="#ffd477" stroke-width="4" stroke-linecap="round"/><path d="m16 34-8 8" stroke="#b8753e" stroke-width="5" stroke-linecap="round"/><path d="m7 41 3 3" stroke="#ffe6ad" stroke-width="3" stroke-linecap="round"/></svg></button><button type="button" class="itb laserBtn" data-code="KeyL" aria-label="Laser attack" title="Laser attack"><svg viewBox="0 0 48 48" aria-hidden="true" focusable="false"><path d="m5 30 10-10 11 4 5 5-12 12-6-4 4-7-8 5Z" fill="#395675" stroke="#9defff" stroke-width="1.5" stroke-linejoin="round"/><path d="m14 20 7-6 10 5-5 6Z" fill="#8eb5d8" stroke="#e5faff" stroke-width="1.3"/><path d="m26 22 18-17" stroke="#ff397f" stroke-width="9" stroke-linecap="round" opacity=".33"/><path d="m26 22 18-17" stroke="#ff5f9d" stroke-width="5" stroke-linecap="round"/><path d="m26 22 18-17" stroke="#fff4fc" stroke-width="2" stroke-linecap="round"/><path d="m41 2 1 7 5 2-7 1-2 6-1-7-6-2 7-1Z" fill="#fff2f8"/><circle cx="20" cy="27" r="2.2" fill="#ff8abd"/></svg></button><button class="itb" data-code="Space">⬆</button></div></div><script>(()=>{const fire=(type,code)=>window.dispatchEvent(new KeyboardEvent(type,{code,bubbles:true}));document.querySelectorAll('#ipadTouch .itb').forEach(b=>{const c=b.dataset.code;const on=e=>{e.preventDefault();fire('keydown',c)};const off=e=>{e.preventDefault();fire('keyup',c)};b.addEventListener('pointerdown',on,{passive:false});b.addEventListener('pointerup',off,{passive:false});b.addEventListener('pointercancel',off,{passive:false});b.addEventListener('pointerleave',off,{passive:false});b.addEventListener('contextmenu',e=>e.preventDefault())});document.getElementById('ipadTouch').addEventListener('touchmove',e=>e.preventDefault(),{passive:false})})()<\/script>`;h=h.replace(/<\/body>/i,touch+'</body>');document.open();document.write(h);document.close()})().catch(e=>document.body.textContent='Could not load game: '+e)</script>
+h=(function compactMissionMenu(html){
+  function rep(a,b){const n=html.split(a).length-1;if(n!==1)throw Error('Menu patch anchor '+n+': '+a.slice(0,120));html=html.replace(a,()=>b);}
+  rep('content="width=device-width, initial-scale=1.0"','content="width=device-width, initial-scale=1.0, viewport-fit=cover"');
+  const start='      <p class="introRules">';
+  const end='      <button id="startBtn">BEGIN MISSION</button>';
+  const a=html.indexOf(start),b=html.indexOf(end,a);
+  if(a<0||b<a||html.indexOf(start,a+1)!==-1)throw Error('Start menu structure changed');
+  html=html.slice(0,a)+`      <p class="missionLead">Rescue Nova across five realms.</p>
+      <div class="missionGuide">
+        <section class="missionRules" aria-label="Mission rules">
+          <h3>HOW TO PLAY</h3>
+          <dl>
+            <dt>Advance</dt><dd>Beat enemies to unlock paths. Collect 3 keys in realms 1–4; defeat the Warden and collect the green key in realm 5.</dd>
+            <dt>Survive</dt><dd>3 respawns per realm (5 in the finale). Use checkpoints, avoid hazards and watch your energy.</dd>
+            <dt>Upgrade</dt><dd>Score earns stronger weapons; achievements give bonus points. Forge shields with 3, 5, then 7 relics. Max: 10 HP; spare relics auto-repair 2 HP each at max level.</dd>
+          </dl>
+        </section>
+        <section class="missionKeys" aria-label="Controls">
+          <h3>CONTROLS</h3>
+          <div class="menuKeyGrid">
+            <span><kbd>←</kbd> <kbd>→</kbd><small>Move</small></span>
+            <span><kbd>↑</kbd> / <kbd>Space</kbd><small>Double jump</small></span>
+            <span><kbd>↓</kbd><small>Phase dash</small></span>
+            <span><kbd>S</kbd><small>Sword</small></span>
+            <span><kbd>L</kbd><small>Laser</small></span>
+            <span><kbd>C</kbd><small>Forge shield</small></span>
+          </div>
+          <p class="menuTouchHint">Touch the buttons. Tap Jump twice to double jump.</p>
+        </section>
+      </div>
+`+html.slice(b);
+  rep("    label.textContent='Enter your name';","    label.textContent=button.id==='startBtn'?'Nickname':'Enter your name';");
+  rep("    difficulty.append(modeRow,modeHint);entry.after(difficulty);",`    difficulty.append(modeRow,modeHint);entry.after(difficulty);
+    const missionLead=card.querySelector('.missionLead');
+    if(missionLead){
+      const setup=document.createElement('div');setup.className='missionSetup';
+      missionLead.after(setup);setup.append(entry,difficulty);
+    }`);
+  rep("rule.textContent='Winning times rank first, shortest to longest. Score breaks exact time ties. Failed runs come after wins and rank by level reached, then shortest attempt time.';", "rule.textContent='Fastest wins first; score breaks ties. Failed runs: furthest realm, then shortest time.';");
+  rep("    wrap.appendChild(status);wrap.appendChild(list);button.before(wrap);", "    wrap.appendChild(status);wrap.appendChild(list);if(button.id==='startBtn')button.after(wrap);else button.before(wrap);");
+  rep("</head>",`<style>
+    #card:has(#startBtn){width:min(760px,94vw);padding:22px 26px}
+    #card:has(#startBtn) h1{font-size:clamp(27px,5vw,48px);line-height:1.04;margin-bottom:4px}
+    #card:has(#startBtn) h2{margin:3px 0 7px;font-size:15px}
+    #card .missionLead{margin:0 auto 14px;color:#cdebf7;font-size:15px;line-height:1.4}
+    .missionSetup{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0 0 12px;text-align:left}
+    .missionSetup .namedEntry,.missionSetup .modeSelect{width:100%;max-width:none;margin:0;padding:10px 12px;border:1px solid #365776;border-radius:10px;background:#0b1731;box-shadow:none;min-width:0}
+    .missionSetup .namedEntry label{font-size:13px;color:#d3ebfa}
+    .missionSetup .namedEntry input{padding:7px 9px;margin-top:4px;font-size:14px}
+    .missionSetup .namedEntry .small{font-size:10px;line-height:1.35;margin:5px 0 0}
+    .missionSetup .nameError:empty{display:none}
+    .missionSetup .modeSelect small{display:block;line-height:1.3;margin-top:4px}
+    .missionGuide{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:12px;text-align:left;padding:10px 12px;background:#0a152c;border:1px solid #344764;border-radius:12px}
+    .missionGuide h3{color:#83e8ef;font-size:11px;letter-spacing:.08em;font-weight:800;margin:0 0 7px}
+    .missionGuide dl{display:grid;grid-template-columns:max-content minmax(0,1fr);column-gap:8px;row-gap:6px;margin:0;font-size:11px;line-height:1.42}
+    .missionGuide dt{font-weight:800;color:#daeaf8}
+    .missionGuide dd{margin:0;color:#b9cedf}
+    .missionKeys{padding-left:12px;border-left:1px solid #344764;min-width:0}
+    .menuKeyGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px 8px}
+    .menuKeyGrid span{display:flex;align-items:center;flex-wrap:wrap;gap:3px;font-size:11px;min-width:0}
+    .menuKeyGrid kbd{font-size:11px;padding:2px 5px;min-width:20px;text-align:center;border-radius:5px}
+    .menuKeyGrid small{display:block;flex-basis:100%;font-size:11px;color:#bfcee1}
+    .menuTouchHint{display:none;margin:6px 0 0;font-size:10px;color:#b8d4ec}
+    #card:has(#startBtn) #startBtn{margin:13px auto 4px;padding:12px 24px;min-width:min(240px,100%)}
+    #card:has(#startBtn) .namedBoard{max-width:100%;margin:10px auto 0;border-top:1px solid #344764;padding-top:6px}
+    #card:has(#startBtn) .namedBoard h3{margin:4px 0 4px}
+    #card:has(#startBtn) .namedBoard ol{max-height:132px}
+    @media(pointer:coarse),(hover:none){.menuTouchHint{display:block}}
+    @media(max-width:560px){
+      #overlay{padding:8px}
+      #card:has(#startBtn){padding:15px 14px;width:calc(100vw - 16px);max-height:calc(100dvh - 16px);border-radius:16px}
+      .missionSetup,.missionGuide{grid-template-columns:minmax(0,1fr);gap:8px}
+      .missionKeys{padding-left:0;padding-top:8px;border-left:0;border-top:1px solid #344764}
+      .menuKeyGrid{grid-template-columns:repeat(3,minmax(0,1fr))}
+      .missionGuide dl{font-size:12px}
+      .missionLead{font-size:14px}
+      #card:has(#startBtn) #startBtn{width:100%}
+    }
+  </style></head>`);
+  return html;
+})(h);
+
+const touch=`<style>
+  #mobileControls{display:none!important}
+  #touchControls{display:none;position:fixed;z-index:99999;left:0;right:0;bottom:max(8px,env(safe-area-inset-bottom));padding-left:max(8px,env(safe-area-inset-left));padding-right:max(8px,env(safe-area-inset-right));justify-content:space-between;align-items:flex-end;gap:8px;pointer-events:none;--tc-size:clamp(44px,13vw,65px);--tc-height:clamp(48px,13vw,62px)}
+  .touchGame #touchControls:not([hidden]){display:flex}
+  #touchControls[hidden]{display:none!important}
+  #touchControls .touchMove,#touchControls .touchAction{display:grid;gap:6px;align-items:stretch;flex-shrink:0;pointer-events:none}
+  #touchControls .touchMove{grid-template-columns:repeat(2,var(--tc-size))}
+  #touchControls .touchAction{grid-template-columns:repeat(3,var(--tc-size));grid-template-areas:"sword laser forge" "dash jump jump"}
+  #touchControls .touchKey{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;height:var(--tc-height);min-width:0;width:100%;margin:0;padding:3px 2px;border:1px solid #75d9f394;border-radius:13px;background:#091832dc;color:#eafcff;box-shadow:0 3px 12px #020714a8;backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px);font:700 12px Segoe UI,Arial,sans-serif;pointer-events:auto;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;cursor:pointer}
+  #touchControls .touchKey .touchGlyph{font-size:19px;line-height:1;pointer-events:none}
+  #touchControls .touchKey .touchLabel{font-size:10px;line-height:1.1;white-space:nowrap;pointer-events:none}
+  #touchControls .touchKey.isPressed{background:#55deed;color:#071328;box-shadow:0 0 15px #65f7ff99;transform:scale(.94)}
+  #touchControls .touchKey[aria-disabled="true"]{opacity:.45}
+  #touchControls .touchSword{grid-area:sword;border-color:#a6ff7a;color:#cfff9e}
+  #touchControls .touchLaser{grid-area:laser;border-color:#ff8bb9;color:#ffadd0}
+  #touchControls .touchForge{grid-area:forge;border-color:#81eed4;color:#96fce4}
+  #touchControls .touchDash{grid-area:dash;border-color:#bf9cff;color:#dcc3ff}
+  #touchControls .touchJump{grid-area:jump;border-color:#65f7ff;color:#a6f8ff;background:#153b5de8}
+  #touchControls .touchKey.isPressed{color:#071328;background:#70eeff}
+  .touchGame #controlLegend{display:none}
+  .touchGame #hud{top:calc(max(4px,env(safe-area-inset-top)) + 27px)!important;left:max(6px,env(safe-area-inset-left));right:max(6px,env(safe-area-inset-right));grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:5px}
+  .touchGame #hud .panel{padding:5px 7px;border-radius:8px}
+  .touchGame #hud .center{grid-column:1 / span 2;grid-row:2}
+  .touchGame #hud .label{font-size:9px;min-width:40px;letter-spacing:.07em}
+  .touchGame #hearts{font-size:16px;letter-spacing:1px}
+  .touchGame #equipmentPanel{margin-top:3px;padding-top:3px;max-width:100%}
+  .touchGame .gearRow{font-size:10px;gap:4px;margin-top:3px;line-height:1.2}
+  .touchGame .gearDetail{font-size:9px;line-height:1.2}
+  .touchGame #forgeShield{font-size:9px;padding:3px 5px}
+  .touchGame #achievementBtn{font-size:9px;padding:4px 6px;margin-top:4px}
+  .touchGame #stats{font-size:10px;line-height:1.3;white-space:normal;overflow-wrap:anywhere}
+  .touchGame #hud .bar{height:9px}
+  .touchGame #hud .barrow{gap:4px;font-size:10px}
+  .touchGame #hud .barrow+.barrow{margin-top:3px!important}
+  .touchGame #soundBtn{top:max(4px,env(safe-area-inset-top))!important;right:max(6px,env(safe-area-inset-right));padding:3px 8px;font-size:10px;border-radius:7px}
+  .touchGame #message{top:174px;font-size:10px;max-width:calc(100vw - 14px);text-align:center;padding:5px 8px}
+  .touchGame #gearNotice{bottom:calc(max(8px,env(safe-area-inset-bottom)) + 2 * var(--mobile-button-height,62px) + 16px);font-size:11px;padding:6px 9px}
+  .touchGame #achievementNotice{bottom:calc(max(8px,env(safe-area-inset-bottom)) + 2 * var(--mobile-button-height,62px) + 54px);font-size:11px;padding:6px 9px}
+  .touchGame .menuTouchHint{display:block;color:#a6f8ff}
+  .touchGame .menuKeyGrid kbd{display:none}
+  .touchGame .menuKeyGrid span{font-size:0}
+  .touchGame .menuKeyGrid small{padding:3px 5px;background:#142641;border-radius:5px;font-size:11px}
+  .touchGame .missionSetup .namedEntry input{font-size:16px}
+  @media(min-width:740px),(orientation:landscape) and (min-width:500px){
+    #touchControls{--tc-size:clamp(44px,9vw,65px);--tc-height:clamp(45px,10vh,59px)}
+    #touchControls .touchAction{grid-template-columns:repeat(5,var(--tc-size));grid-template-areas:"forge sword laser dash jump"}
+    .touchGame #gearNotice{bottom:calc(max(8px,env(safe-area-inset-bottom)) + 72px)}
+    .touchGame #achievementNotice{bottom:calc(max(8px,env(safe-area-inset-bottom)) + 108px)}
+  }
+  @media(orientation:landscape) and (max-height:550px) and (min-width:500px){
+    .touchGame #hud{grid-template-columns:minmax(125px,1fr) minmax(85px,1fr) minmax(110px,1fr)}
+    .touchGame #hud .center{grid-column:2;grid-row:1}
+    .touchGame #stats{grid-column:3;grid-row:1}
+    .touchGame #message{top:90px}
+    .touchGame #card:has(#startBtn){max-height:calc(100dvh - 12px);padding:12px 20px}
+    .touchGame #achievementPanel{top:40px;max-height:calc(100dvh - 110px)}
+  }
+</style>
+<nav id="touchControls" aria-label="Mobile game controls" hidden>
+  <div class="touchMove" role="group" aria-label="Movement">
+    <button type="button" class="touchKey" data-code="ArrowLeft" aria-label="Move left"><span class="touchGlyph" aria-hidden="true">◀</span><span class="touchLabel">Left</span></button>
+    <button type="button" class="touchKey" data-code="ArrowRight" aria-label="Move right"><span class="touchGlyph" aria-hidden="true">▶</span><span class="touchLabel">Right</span></button>
+  </div>
+  <div class="touchAction" role="group" aria-label="Jump, dash and equipment">
+    <button type="button" class="touchKey touchSword" data-code="KeyS" aria-label="Sword attack"><span class="touchGlyph" aria-hidden="true">⚔</span><span class="touchLabel">Sword</span></button>
+    <button type="button" class="touchKey touchLaser" data-code="KeyL" aria-label="Fire laser"><span class="touchGlyph" aria-hidden="true">ϟ</span><span class="touchLabel">Laser</span></button>
+    <button type="button" class="touchKey touchForge" data-code="KeyC" aria-label="Forge or upgrade shield" aria-disabled="true"><span class="touchGlyph" aria-hidden="true">◇</span><span class="touchLabel">Forge</span></button>
+    <button type="button" class="touchKey touchDash" data-code="ArrowDown" aria-label="Phase dash"><span class="touchGlyph" aria-hidden="true">✦</span><span class="touchLabel">Dash</span></button>
+    <button type="button" class="touchKey touchJump" data-code="Space" aria-label="Jump, tap again to double jump"><span class="touchGlyph" aria-hidden="true">⬆</span><span class="touchLabel">Jump ×2</span></button>
+  </div>
+</nav>
+<script>
+(()=>{
+  const root=document.getElementById('touchControls'),overlay=document.getElementById('overlay'),forge=document.getElementById('forgeShield');
+  const buttons=[...root.querySelectorAll('[data-code]')],forgeKey=buttons.find(b=>b.dataset.code==='KeyC');
+  const active=new Map(),counts=new Map(),pulses=new Map();
+  let touched=false;
+  const media=matchMedia('(pointer:coarse),(any-pointer:coarse),(hover:none)');
+  const fire=(type,code)=>window.dispatchEvent(new KeyboardEvent(type,{code,bubbles:true,cancelable:true}));
+  const down=code=>{const n=counts.get(code)||0;counts.set(code,n+1);if(n===0)fire('keydown',code);};
+  const up=code=>{const n=counts.get(code)||0;if(n<=1){counts.delete(code);if(n)fire('keyup',code);}else counts.set(code,n-1);};
+  function release(id){
+    const hit=active.get(id);if(!hit)return;
+    active.delete(id);up(hit.code);
+    if(![...active.values()].some(v=>v.button===hit.button))hit.button.classList.remove('isPressed');
+  }
+  function releaseAll(){
+    for(const code of counts.keys())fire('keyup',code);
+    for(const id of pulses.values())clearTimeout(id);
+    active.clear();counts.clear();pulses.clear();buttons.forEach(b=>b.classList.remove('isPressed'));
+  }
+  function sync(){
+    const device=touched||media.matches||navigator.maxTouchPoints>0;
+    document.body.classList.toggle('touchGame',device);
+    const playing=overlay.style.display==='none';
+    root.hidden=!device||!playing;
+    if(root.hidden)releaseAll();
+    forgeKey.setAttribute('aria-disabled',String(!!(forge.disabled||forge.hidden)));
+  }
+  buttons.forEach(button=>{
+    const code=button.dataset.code;
+    button.addEventListener('pointerdown',e=>{
+      if(e.button!==0||root.hidden||button.getAttribute('aria-disabled')==='true')return;
+      e.preventDefault();if(active.has(e.pointerId))return;
+      try{button.setPointerCapture(e.pointerId);}catch(_){}
+      active.set(e.pointerId,{button,code});button.classList.add('isPressed');down(code);
+    },{passive:false});
+    button.addEventListener('lostpointercapture',e=>release(e.pointerId));
+    button.addEventListener('contextmenu',e=>e.preventDefault());
+    // Keyboard/screen-reader activation is a short tap; real touches are handled by pointer events.
+    button.addEventListener('click',e=>{
+      if(e.detail!==0||root.hidden||button.getAttribute('aria-disabled')==='true'||pulses.has(code))return;
+      down(code);button.classList.add('isPressed');
+      pulses.set(code,setTimeout(()=>{pulses.delete(code);up(code);if(![...active.values()].some(v=>v.button===button))button.classList.remove('isPressed');},75));
+    });
+  });
+  window.addEventListener('pointerup',e=>release(e.pointerId),true);
+  window.addEventListener('pointercancel',e=>release(e.pointerId),true);
+  window.addEventListener('pointerdown',e=>{if(e.pointerType==='touch'&&!touched){touched=true;sync();}},{capture:true,passive:true});
+  window.addEventListener('blur',releaseAll);
+  window.addEventListener('pagehide',releaseAll);
+  window.addEventListener('orientationchange',()=>{releaseAll();sync();});
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)releaseAll();else sync();});
+  if(media.addEventListener)media.addEventListener('change',sync);else if(media.addListener)media.addListener(sync);
+  new MutationObserver(sync).observe(overlay,{attributes:true,attributeFilter:['style']});
+  new MutationObserver(sync).observe(forge,{attributes:true,attributeFilter:['disabled','hidden']});
+  root.addEventListener('touchmove',e=>e.preventDefault(),{passive:false});
+  sync();
+})();
+<\/script>`;h=h.replace(/<\/body>/i,touch+'</body>');document.open();document.write(h);document.close()})().catch(e=>document.body.textContent='Could not load game: '+e)</script>
