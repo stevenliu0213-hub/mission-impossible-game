@@ -704,4 +704,329 @@ h=(function gearUpgradePatch(html){
   return html;
 })(h);
 
+h=(function equipmentV2Patch(html){
+  function rep(a,b){
+    if(html.split(a).length!==2)throw Error('Equipment V2 patch anchor count '+(html.split(a).length-1)+': '+JSON.stringify(a)+' FOUND '+JSON.stringify(html.slice(html.lastIndexOf(a.slice(0,45)),html.lastIndexOf(a.slice(0,45))+a.length+30)));
+    html=html.replace(a,b);
+  }
+  rep("  const shieldCost=3;",`  const shieldTiers=[
+    {name:'Relic Shield',cost:3,hp:3,color:'#76f9ba',shape:'round'},
+    {name:'Crystal Aegis',cost:5,hp:5,color:'#60eaff',shape:'kite'},
+    {name:'Solar Bulwark',cost:7,hp:10,color:'#ffcf62',shape:'hex'},
+    {name:'Void Bastion',cost:10,hp:20,color:'#b68cff',shape:'crest'},
+    {name:'Dragon Aegis',cost:14,hp:40,color:'#ff7852',shape:'wings'},
+    {name:'Omega Relic Shield',cost:19,hp:80,color:'#ff73c9',shape:'omega'}
+  ];
+  const achievementDefs=[
+    {id:'first',name:'First Strike',desc:'Defeat your first enemy',pts:150,check:()=>enemiesDefeated()>=1},
+    {id:'ten',name:'Sentinel Slayer',desc:'Defeat 10 enemies',pts:300,check:()=>enemiesDefeated()>=10},
+    {id:'twentyfive',name:'Realm Hunter',desc:'Defeat 25 enemies',pts:500,check:()=>enemiesDefeated()>=25},
+    {id:'fifty',name:'Enemy Exterminator',desc:'Defeat 50 enemies',pts:750,check:()=>enemiesDefeated()>=50},
+    {id:'relic10',name:'Relic Seeker',desc:'Collect 10 relics',pts:250,check:()=>player.treasure>=10},
+    {id:'relic25',name:'Relic Hunter',desc:'Collect 25 relics',pts:500,check:()=>player.treasure>=25},
+    {id:'relic50',name:'Relic Master',desc:'Collect 50 relics',pts:750,check:()=>player.treasure>=50},
+    {id:'forge',name:'Relic Smith',desc:'Forge your first shield',pts:150,check:()=>player.shieldLevel>=1},
+    {id:'bastion',name:'Living Fortress',desc:'Forge shield level 4',pts:400,check:()=>player.shieldLevel>=4},
+    {id:'omega',name:'Omega Defender',desc:'Forge the final shield',pts:700,check:()=>player.shieldLevel>=shieldTiers.length},
+    {id:'realm1',name:'First Escape',desc:'Complete the first realm',pts:250,check:()=>player.realmsCleared>=1},
+    {id:'realm3',name:'Realm Conqueror',desc:'Complete three realms',pts:400,check:()=>player.realmsCleared>=3},
+    {id:'clean',name:'Survivor',desc:'Complete a realm without respawning',pts:300,check:()=>!!player.cleanRealm},
+    {id:'warden',name:'Warden Slayer',desc:'Defeat the Omega Warden',pts:600,check:()=>world.level===5&&world.enemies.some(e=>e.type==='boss'&&!e.alive)},
+    {id:'rescue',name:'Impossible Mission',desc:'Rescue Nova',pts:1000,check:()=>!!player.won}
+  ];
+  function enemiesDefeated(){return (player.enemiesBeforeRealm||0)+world.enemies.reduce((n,e)=>n+(!e.alive?1:0),0);}
+  let checkingAchievements=false,achievementNoticeTimer,lastAchievementsHUD='';
+  function checkAchievements(){
+    if(checkingAchievements||!player.achievements)return;
+    checkingAchievements=true;
+    const awarded=[];
+    try{
+      for(const a of achievementDefs){
+        if(!player.achievements[a.id]&&a.check()){
+          player.achievements[a.id]=true;
+          awarded.push(a);
+          addScore(a.pts);
+        }
+      }
+    }finally{checkingAchievements=false;}
+    if(awarded.length){
+      const e=document.getElementById('achievementNotice');
+      const points=awarded.reduce((n,a)=>n+a.pts,0);
+      e.textContent='ACHIEVEMENT · '+awarded.map(a=>a.name).join(' + ')+' · +'+points.toLocaleString()+' pts';
+      e.classList.add('visible');
+      clearTimeout(achievementNoticeTimer);
+      achievementNoticeTimer=setTimeout(()=>e.classList.remove('visible'),3200);
+      burst(player.x+player.w/2,player.y+player.h/2,22,'#ffdc80');
+      updateAchievementsHUD();
+    }
+  }
+  function updateAchievementsHUD(){
+    const earned=player.achievements||{};
+    const signature=achievementDefs.map(a=>earned[a.id]?1:0).join('');
+    if(signature===lastAchievementsHUD)return;
+    lastAchievementsHUD=signature;
+    const count=achievementDefs.filter(a=>earned[a.id]).length;
+    document.getElementById('achievementBtn').textContent='Achievements '+count+'/'+achievementDefs.length;
+    document.getElementById('achievementCount').textContent=count+' / '+achievementDefs.length+' unlocked';
+    const list=document.getElementById('achievementList');
+    list.replaceChildren();
+    for(const a of achievementDefs){
+      const row=document.createElement('div');row.className='achievementRow'+(earned[a.id]?' earned':'');
+      const icon=document.createElement('span');icon.className='achievementIcon';icon.textContent=earned[a.id]?'✓':'◇';
+      const info=document.createElement('div');
+      const title=document.createElement('b');title.textContent=a.name;
+      const detail=document.createElement('small');detail.textContent=a.desc;
+      info.append(title,detail);
+      const points=document.createElement('span');points.className='achievementPoints';points.textContent='+'+a.pts.toLocaleString();
+      row.append(icon,info,points);list.appendChild(row);
+    }
+  }
+  function setAchievementPanel(open){
+    const p=document.getElementById('achievementPanel');p.hidden=!open;
+    document.getElementById('achievementBtn').setAttribute('aria-expanded',String(open));
+  }
+  document.getElementById('achievementBtn').addEventListener('click',()=>{
+    updateAchievementsHUD();setAchievementPanel(document.getElementById('achievementPanel').hidden);
+  });
+  document.getElementById('closeAchievements').addEventListener('click',()=>setAchievementPanel(false));
+  addEventListener('keydown',e=>{if(e.code==='Escape')setAchievementPanel(false);});
+  function shieldTier(){return shieldTiers[(player.shieldLevel||0)-1]||null;}
+  function nextShieldTier(){return shieldTiers[player.shieldLevel||0]||null;}
+  function availableRelics(){return Math.max(0,player.treasure-(player.relicsSpent||0));}`);
+  rep("  function shieldMax(){return player.relicShieldCrafted?player.treasure:0;}", "  function shieldMax(){return shieldTier()?.hp||0;}");
+  rep("const hudState=[swordIndex,laserIndex,player.treasure,player.shield,player.relicShieldCrafted,started,player.dead,player.won]", "const hudState=[swordIndex,laserIndex,player.treasure,player.shield,player.shieldLevel,player.relicsSpent,started,player.dead,player.won]");
+  rep(`    craft.hidden=!!player.relicShieldCrafted;
+    craft.disabled=player.treasure<shieldCost || !started || !!player.dead || !!player.won;
+    shieldText.textContent=player.relicShieldCrafted?'Relic Shield · Lv '+(player.treasure-shieldCost+1):'Relic Shield · Uncrafted';
+    shieldDetail.textContent=player.relicShieldCrafted?player.shield+'/'+shieldMax()+' shield HP':'Collect '+shieldCost+' relics ('+Math.min(player.treasure,shieldCost)+'/'+shieldCost+')';`,`    const current=shieldTier(),next=nextShieldTier(),stock=availableRelics();
+    craft.hidden=!next;
+    craft.disabled=!next||stock<next.cost||!started||!!player.dead||!!player.won;
+    craft.textContent=current?'Upgrade (C)':'Forge (C)';
+    craft.setAttribute('aria-label',current?'Upgrade relic shield':'Forge relic shield');
+    shieldText.textContent=current?current.name+' · Lv '+player.shieldLevel:'Relic Shield · Uncrafted';
+    shieldText.style.color=current?.color||'#76f9ba';
+    shieldDetail.textContent=(current?player.shield+'/'+current.hp+' shield HP · ':'')+(next?stock+'/'+next.cost+' relics for Lv '+((player.shieldLevel||0)+1):'MAX · '+stock+' relics');
+    document.getElementById('shieldGearFill').style.background=current?.color||'#76f9ba';`);
+  rep(`    if(!started||player.dead||player.won||player.relicShieldCrafted||player.treasure<shieldCost)return;
+    player.relicShieldCrafted=true;
+    player.shield=player.treasure;
+    burst(player.x+player.w/2,player.y+player.h/2,26,'#72f8df');
+    gearNotice('RELIC SHIELD FORGED · '+player.shield+' SHIELD HP');
+    updateHUD();`,`    const next=nextShieldTier();
+    if(!started||player.dead||player.won||!next||availableRelics()<next.cost)return;
+    player.relicsSpent=(player.relicsSpent||0)+next.cost;
+    player.shieldLevel=(player.shieldLevel||0)+1;
+    player.relicShieldCrafted=true;
+    player.shield=next.hp;
+    burst(player.x+player.w/2,player.y+player.h/2,26+player.shieldLevel*3,next.color);
+    gearNotice(next.name.toUpperCase()+' · LV '+player.shieldLevel+' · '+player.shield+' SHIELD HP');
+    checkAchievements();updateHUD();`);
+  rep("    const oldShield=player.shield||0,oldShieldCrafted=!!player.relicShieldCrafted;",`    const oldShield=player.shield||0,oldShieldCrafted=!!player.relicShieldCrafted;
+    const oldShieldLevel=player.shieldLevel||0,oldRelicsSpent=player.relicsSpent||0;
+    const oldAchievements=player.achievements||{},oldEnemiesDefeated=enemiesDefeated();
+    const oldRealmsCleared=player.realmsCleared||0,oldCleanRealm=!!player.cleanRealm;
+    if(!keepStats){
+      lastAchievementsHUD='';clearTimeout(achievementNoticeTimer);
+      document.getElementById('achievementNotice').classList.remove('visible');setAchievementPanel(false);
+    }`);
+  rep("shield:keepStats?oldShield:0,relicShieldCrafted:keepStats&&oldShieldCrafted,", "shield:keepStats?oldShield:0,relicShieldCrafted:keepStats&&oldShieldCrafted,shieldLevel:keepStats?oldShieldLevel:0,relicsSpent:keepStats?oldRelicsSpent:0,achievements:keepStats?oldAchievements:{},enemiesBeforeRealm:keepStats?oldEnemiesDefeated:0,realmsCleared:keepStats?oldRealmsCleared:0,cleanRealm:keepStats&&oldCleanRealm,laserFlash:0,");
+  rep("    updateEquipmentHUD();\n    document.getElementById('missionTimer')", "    updateEquipmentHUD();updateAchievementsHUD();\n    document.getElementById('missionTimer')");
+  rep("    updateHUD();\n  }\n\n  function nearestSafeKeyDrop", "    checkAchievements();updateHUD();\n  }\n\n  function nearestSafeKeyDrop");
+  rep(`        if(player.relicShieldCrafted){
+          player.shield=Math.min(shieldMax(),player.shield+1);
+          gearNotice('RELIC SHIELD LV '+(player.treasure-shieldCost+1)+' · +1 SHIELD HP');
+          updateHUD();
+        }else if(player.treasure===shieldCost){
+          gearNotice('SHIELD READY · PRESS C OR TAP FORGE');
+        }`,`        const next=nextShieldTier();
+        if(next&&availableRelics()===next.cost){
+          gearNotice('SHIELD LV '+((player.shieldLevel||0)+1)+' READY · PRESS C OR TAP FORGE');
+        }`);
+  rep("          addScore(750,'Level complete');",`          player.realmsCleared=Math.max(player.realmsCleared||0,world.level);
+          if(player.respawnsLeft===(world.level===5?5:3))player.cleanRealm=true;
+          addScore(750,'Level complete');`);
+  rep("      addScore(1000,'Nova rescued');\n      player.won=true;",`      player.won=true;player.realmsCleared=5;
+      if(player.respawnsLeft===5)player.cleanRealm=true;
+      addScore(1000,'Nova rescued');`);
+  rep("    started=false;\n    bestScore=", "    started=false;setAchievementPanel(false);\n    bestScore=");
+  // Both win and defeat summary templates include the same treasure row.
+  const resultAnchor='<p><b>Treasure recovered:</b> ${player.treasure}</p>';
+  if(html.split(resultAnchor).length!==3)throw Error('Achievement summary anchors');
+  html=html.split(resultAnchor).join(resultAnchor+'<p><b>Achievements:</b> ${Object.keys(player.achievements||{}).length}/${achievementDefs.length} · +${achievementDefs.filter(a=>player.achievements?.[a.id]).reduce((n,a)=>n+a.pts,0).toLocaleString()} bonus points</p>');
+  rep("    if(player.dashTime>0)player.dashTime-=dt;", "    if(player.dashTime>0)player.dashTime-=dt;\n    if(player.laserFlash>0)player.laserFlash-=dt;");
+  rep("      const weapon=laserTier();\n      world.lasers.push", "      const weapon=laserTier();player.laserFlash=.18;\n      world.lasers.push");
+  rep("        damage:weapon.damage,color:weapon.color", "        damage:weapon.damage,color:weapon.color,tier:tierIndex(laserTiers)+1");
+  // Original game-equipment illustrations drawn as lightweight canvas paths.
+  rep("  function drawPlayer(t){",`  function gearPoly(points,fill,stroke,width=1){
+    ctx.beginPath();
+    points.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));
+    ctx.closePath();ctx.fillStyle=fill;ctx.fill();
+    if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=width;ctx.stroke();}
+  }
+  function gearGem(x,y,r,color){
+    gearPoly([[x,y-r],[x+r*.75,y],[x,y+r],[x-r*.75,y]],color,'#f5ffff',.8);
+    gearPoly([[x,y-r],[x,y+r],[x-r*.75,y]],'rgba(255,255,255,.32)',null);
+  }
+  function drawSwordModel(x,y,angle,weapon,t){
+    const i=tierIndex(swordTiers)+1;
+    const len=44+(i-1)*10,wide=[3.8,6,9,7,11][i-1];
+    ctx.save();ctx.translate(x,y);ctx.rotate(angle);
+    if(player.face<0)ctx.scale(1,-1);
+    ctx.shadowColor=weapon.color;ctx.shadowBlur=7+i*3;
+    // Each tier has a distinct silhouette, not merely a new colour.
+    const blades=[
+      [[7,-3],[len-8,-3],[len,0],[len-8,3],[7,3]],
+      [[7,-4],[len*.27,-wide],[len*.73,-wide*.72],[len,0],[len*.73,wide*.72],[len*.27,wide],[7,4]],
+      [[8,-6],[len*.22,-10],[len*.7,-9],[len*.9,-6],[len,0],[len*.75,7],[len*.2,9],[8,5]],
+      [[8,-3],[len*.45,-5],[len*.82,-12],[len+3,-20],[len*.92,-9],[len*.75,1],[len*.32,5],[8,5]],
+      [[8,-6],[len*.23,-15],[len*.38,-7],[len*.58,-14],[len*.72,-6],[len*.88,-12],[len+6,0],[len*.88,12],[len*.72,6],[len*.58,14],[len*.38,7],[len*.23,15],[8,6]]
+    ];
+    const metal=ctx.createLinearGradient(0,-wide,0,wide);
+    metal.addColorStop(0,'#ffffff');metal.addColorStop(.35,weapon.color);metal.addColorStop(.65,i===5?'#6f102e':'#233854');metal.addColorStop(1,weapon.color);
+    gearPoly(blades[i-1],metal,weapon.color,1.3);
+    ctx.shadowBlur=0;ctx.strokeStyle='#edffff';ctx.globalAlpha*=.8;ctx.lineWidth=1.3;
+    ctx.beginPath();ctx.moveTo(10,0);ctx.lineTo(len*.8,i===4?-7:0);ctx.stroke();ctx.globalAlpha/=.8;
+    // Dark metal grip and personalised crossguard.
+    gearPoly([[-10,-3],[8,-3],[8,3],[-10,3]],'#17213a','#a0abc9',1);
+    const guard=i<3?[[5,-8-i],[10,-7],[10,7],[5,8+i],[3,4],[3,-4]]:[[3,-4],[2,-13-i],[9,-9],[14,-4],[14,4],[9,9],[2,13+i],[3,4]];
+    gearPoly(guard,i===5?'#721b43':'#233b58',weapon.color,1.6);
+    if(i>=2)gearGem(-9,0,i+1,weapon.color);
+    if(i===5){
+      ctx.shadowColor=weapon.color;ctx.shadowBlur=12;ctx.fillStyle='#ff7b9d';
+      ctx.beginPath();ctx.moveTo(8,5);ctx.bezierCurveTo(-6,-3,3,-12,8,-5);ctx.bezierCurveTo(13,-12,22,-3,8,5);ctx.fill();
+    }else if(i>=3)gearGem(9,0,4,weapon.color);
+    if(player.attackTime>0&&i>=3){
+      ctx.globalAlpha=.78;ctx.fillStyle=weapon.color;ctx.shadowBlur=10;
+      for(let j=0;j<i;j++){const pos=(t*.12+j*17)%len;ctx.fillRect(pos,-wide-3-Math.sin(j+t*.012)*3,3,2);}
+    }
+    ctx.restore();
+  }
+  function drawLaserModel(x,y,t){
+    const i=tierIndex(laserTiers)+1,w=laserTier();
+    ctx.save();ctx.translate(x,y);ctx.scale(player.face,1);
+    const barrel=[17,23,29,34,44][i-1],height=[5,7,9,11,14][i-1];
+    ctx.shadowColor=w.color;ctx.shadowBlur=5+i*2;
+    gearPoly([[-8,-height*.6],[5,-height],[barrel-5,-height],[barrel,-height*.5],[barrel,height*.5],[barrel-5,height],[2,height],[-6,height*.65]],'#17243e',w.color,1.3);
+    gearPoly([[-5,2],[4,3],[0,13],[-6,12]],'#1a294a','#a7bdd6',1);
+    ctx.fillStyle=w.color;ctx.fillRect(5,-2,barrel-6,4);
+    ctx.shadowBlur=0;ctx.fillStyle='#f7ffff';ctx.fillRect(7,-1,Math.max(4,barrel-13),2);
+    if(i>=2)for(let j=0;j<i-1;j++){
+      const bx=9+j*(barrel-12)/(i-1);
+      gearPoly([[bx,-height-3],[bx+4,-height-3],[bx+2,-height*.35],[bx-2,-height*.35]],'#496080',w.color,.8);
+    }
+    if(i>=3)gearGem(4,-height-1,5,w.color);
+    if(i===4)gearPoly([[barrel-9,-height],[barrel+3,-height-3],[barrel+5,-3],[barrel-4,-3]],'#3d2864',w.color,1);
+    if(i===5){
+      gearPoly([[barrel-13,-height-4],[barrel+2,-height-4],[barrel+5,-height],[barrel+5,height],[barrel+2,height+4],[barrel-13,height+4]],'#47213c',w.color,1.4);
+      ctx.strokeStyle='#ffffe1';ctx.lineWidth=2;ctx.strokeRect(barrel-5,-height*.55,8,height*1.1);
+    }
+    if(player.laserFlash>0){
+      ctx.globalAlpha=Math.min(1,player.laserFlash*10);
+      ctx.shadowColor=w.color;ctx.shadowBlur=22;
+      gearPoly([[barrel-1,-4],[barrel+5,-9-i],[barrel+12+i*2,0],[barrel+5,9+i],[barrel-1,4]],'#ffffff',w.color,2);
+    }
+    ctx.restore();
+  }
+  function drawShieldModel(x,y,t){
+    const tier=shieldTier();if(!tier)return;
+    const level=player.shieldLevel,charge=player.shield/Math.max(1,tier.hp);
+    const active=player.shield>0,col=tier.color,rx=18+level*2.5,ry=27+level*2;
+    ctx.save();ctx.translate(x,y);
+    const shape=[
+      [[-12,-20],[12,-20],[18,-10],[18,9],[10,20],[-10,20],[-18,9],[-18,-10]],
+      [[0,-29],[23,-11],[17,12],[0,29],[-17,12],[-23,-11]],
+      [[-16,-26],[16,-26],[29,0],[16,26],[-16,26],[-29,0]],
+      [[0,-32],[18,-21],[30,-11],[24,15],[0,34],[-24,15],[-30,-11],[-18,-21]],
+      [[0,-36],[14,-25],[36,-28],[29,-7],[36,2],[23,21],[0,36],[-23,21],[-36,2],[-29,-7],[-36,-28],[-14,-25]],
+      [[0,-39],[16,-28],[31,-31],[36,-13],[29,0],[36,13],[31,31],[16,28],[0,39],[-16,28],[-31,31],[-36,13],[-29,0],[-36,-13],[-31,-31],[-16,-28]]
+    ][level-1];
+    ctx.globalAlpha=active?.45+.32*charge:.26;
+    ctx.shadowColor=col;ctx.shadowBlur=active?8+level*3:0;
+    const bg=ctx.createLinearGradient(-rx,-ry,rx,ry);bg.addColorStop(0,col+'55');bg.addColorStop(1,'#07132b55');
+    gearPoly(shape,bg,col,1.6+level*.22);
+    ctx.shadowBlur=0;
+    if(level>=2){
+      ctx.save();ctx.scale(.77,.77);gearPoly(shape,'rgba(6,16,37,.08)',col,1);ctx.restore();
+    }
+    if(level>=3){
+      for(let j=0;j<(level===3?4:level+2);j++){
+        const n=(level===3?4:level+2),a=t*.001*(level>=5?.65:.15)+j*Math.PI*2/n;
+        gearGem(Math.cos(a)*rx,Math.sin(a)*ry,2+level*.4,col);
+      }
+    }
+    if(level>=4&&active){
+      ctx.rotate(t*.0011);
+      ctx.strokeStyle=col;ctx.lineWidth=2;ctx.setLineDash([9+level,5]);
+      ctx.beginPath();ctx.arc(0,0,rx+9,0,Math.PI*2);ctx.stroke();ctx.setLineDash([]);
+    }
+    ctx.restore();
+  }
+  function drawLaserProjectile(l,t){
+    const i=l.tier||l.damage||1,col=l.color||'#65f7ff';
+    ctx.save();ctx.translate(l.x-cameraX+(l.vx>0?0:l.w),l.y+l.h/2);ctx.scale(l.vx>0?1:-1,1);
+    const half=l.h/2;
+    ctx.shadowColor=col;ctx.shadowBlur=8+i*4;
+    const shapes=[
+      [[0,-half],[l.w-4,-half],[l.w,0],[l.w-4,half],[0,half]],
+      [[0,0],[l.w*.22,-half],[l.w*.8,-half],[l.w,0],[l.w*.8,half],[l.w*.22,half]],
+      [[0,-half*.4],[l.w*.25,-half],[l.w*.75,-half],[l.w,0],[l.w*.75,half],[l.w*.25,half],[0,half*.4]],
+      [[0,-half],[l.w*.5,-half*.45],[l.w*.82,-half],[l.w,0],[l.w*.82,half],[l.w*.5,half*.45],[0,half]],
+      [[0,-half*.55],[l.w*.23,-half],[l.w*.82,-half],[l.w,0],[l.w*.82,half],[l.w*.23,half],[0,half*.55]]
+    ];
+    gearPoly(shapes[Math.min(4,i-1)],col,'#eaffff',i>=4?1.5:.6);
+    ctx.fillStyle='#fffff5';ctx.fillRect(l.w*.15,-Math.max(1,half*.22),l.w*.7,Math.max(2,half*.44));
+    if(i>=3){ctx.globalAlpha=.6;ctx.fillStyle=col;
+      for(let j=0;j<i-1;j++)ctx.fillRect(-j*7-4,Math.sin(t*.018+j)*half*.7,5+j,2);}
+    if(i===5){
+      ctx.globalAlpha=.86;ctx.strokeStyle='#ffdf99';ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(l.w*.3,0,half*.5,half*1.4,0,0,Math.PI*2);ctx.stroke();
+    }
+    ctx.restore();
+  }
+  function drawPlayer(t){`);
+  rep(`    if(player.relicShieldCrafted&&player.shield>0){
+      ctx.save();
+      const strength=player.shield/Math.max(1,shieldMax());
+      ctx.globalAlpha=.42+.35*strength;
+      ctx.strokeStyle='#72f8df';ctx.shadowColor='#72f8df';ctx.shadowBlur=14;
+      ctx.lineWidth=2.5;ctx.beginPath();ctx.ellipse(x+17,y+26,27,35,0,0,Math.PI*2);ctx.stroke();
+      ctx.restore();
+    }`,`    drawShieldModel(x+17,y+26,t);
+    drawLaserModel(x+(player.face>0?24:10),y+37,t);`);
+  rep(`    const bladeLen=Math.min(weapon.reach-10,44+(weapon.damage-1)*10);
+    const bx=handX+Math.cos(bladeAngle)*bladeLen;
+    const by=handY+Math.sin(bladeAngle)*bladeLen;
+    neonLine(handX,handY,bx,by,weapon.color,player.attackTime>0?4+weapon.damage:2+weapon.damage,.98);
+    ctx.save();
+    ctx.fillStyle='#eefcff';
+    ctx.fillRect(handX-3,handY-3,6,6);
+    ctx.restore();`,`    drawSwordModel(handX,handY,bladeAngle,weapon,t);`);
+  rep(`      const beamY=l.y+l.h/2;
+      neonLine(l.x-cameraX,beamY,l.x-cameraX+l.w,beamY,l.color||'#65f7ff',l.h,.95);
+      if(l.damage>=4)neonLine(l.x-cameraX,beamY,l.x-cameraX+l.w,beamY,'#fff',Math.max(2,l.h/4),.95);`, "      drawLaserProjectile(l,t);");
+  rep('<div class="shieldMeter"><div id="shieldGearFill"></div></div>', '<div class="shieldMeter"><div id="shieldGearFill"></div></div><button type="button" id="achievementBtn" aria-controls="achievementPanel" aria-expanded="false">Achievements 0/15</button>');
+  rep('<div id="gearNotice" role="status" aria-live="polite"></div>',`<div id="gearNotice" role="status" aria-live="polite"></div>
+  <div id="achievementNotice" role="status" aria-live="polite"></div>
+  <section id="achievementPanel" aria-label="Mission achievements" hidden>
+    <div class="achievementHead"><div><strong>ACHIEVEMENTS</strong><small id="achievementCount">0 / 15 unlocked</small></div><button id="closeAchievements" type="button" aria-label="Close achievements">✕</button></div>
+    <div id="achievementList"></div><small class="achievementNote">Earn bonuses once per mission. The game continues while this is open.</small>
+  </section>`);
+  rep('More relics strengthen it.</p>', 'Spend more relics to forge stronger shield tiers. Achievements grant bonus points once per mission.</p>');
+  rep('</head>',`<style>
+  #achievementBtn{pointer-events:auto;color:#ffe4a1;background:#172540;border:1px solid #bda26266;box-shadow:none;border-radius:6px;font-size:10px;margin:6px 0 0;padding:5px 8px;display:block}
+  #achievementPanel[hidden]{display:none}
+  #achievementPanel{position:fixed;z-index:99990;right:15px;top:105px;width:min(340px,calc(100vw - 30px));max-height:calc(100dvh - 190px);overflow:auto;padding:12px;background:#08142bf5;color:#dcefff;border:1px solid #bda26288;border-radius:13px;box-shadow:0 0 25px #020611aa;font:12px Segoe UI,Arial,sans-serif}
+  .achievementHead{display:flex;align-items:center;justify-content:space-between;gap:8px;color:#ffdb81;margin-bottom:8px}
+  .achievementHead small,.achievementRow small{display:block;font-size:10px;color:#a8c4db;line-height:1.3;margin-top:2px}
+  #closeAchievements{margin:0;padding:5px 8px;font-size:12px;box-shadow:none;border-radius:6px}
+  .achievementRow{display:grid;grid-template-columns:18px minmax(0,1fr) auto;gap:7px;align-items:center;border-top:1px solid #30405c;padding:7px 0}
+  .achievementIcon{color:#a8beda;font-weight:900}.achievementRow.earned .achievementIcon,.achievementRow.earned b{color:#7cf3b3}
+  .achievementPoints{color:#ffda81;font-size:11px;font-weight:bold;font-variant-numeric:tabular-nums}
+  .achievementNote{display:block;color:#a8c4db;line-height:1.4;margin-top:7px}
+  #achievementNotice{position:fixed;left:50%;bottom:151px;transform:translate(-50%,10px);z-index:41;max-width:calc(100vw - 22px);width:max-content;text-align:center;padding:9px 14px;border:1px solid #ffcf64;background:#21182aea;border-radius:10px;color:#ffedb5;font:bold 12px Segoe UI,Arial,sans-serif;opacity:0;pointer-events:none;transition:opacity .15s,transform .15s;box-shadow:0 0 14px #ffcf6444}
+  #achievementNotice.visible{opacity:1;transform:translate(-50%,0)}
+  @media(max-width:850px){#achievementBtn{font-size:9px;padding:6px 7px}#achievementPanel{top:75px;max-height:calc(100dvh - 155px)}}
+  </style></head>`);
+  return html;
+})(h);
+
 const touch=`<style>#ipadTouch{display:none;position:fixed;z-index:99999;left:0;right:0;bottom:max(12px,env(safe-area-inset-bottom));padding:0 18px;justify-content:space-between;pointer-events:none}.itc{display:flex;gap:9px}.itb{pointer-events:auto;touch-action:none;-webkit-user-select:none;user-select:none;width:66px;height:66px;border-radius:50%;border:1px solid rgba(120,235,255,.5);background:rgba(5,15,38,.68);color:#fff;font:bold 19px Arial;display:flex;align-items:center;justify-content:center;box-shadow:0 0 18px rgba(70,220,255,.14);backdrop-filter:blur(8px)}.itb:active{transform:scale(.92)}#ipadTouch .itb{padding:0;flex-shrink:0}#ipadTouch .itb svg{width:70%;height:70%;pointer-events:none;filter:drop-shadow(0 0 4px #65f7ff66)}#ipadTouch .swordBtn{border-color:#80e6ff}#ipadTouch .laserBtn{border-color:#ff8bb9}#ipadTouch .laserBtn svg{filter:drop-shadow(0 0 4px #ff4b9299)}@media(pointer:coarse),(hover:none){#ipadTouch{display:flex}}@media(pointer:coarse) and (max-height:700px){.itb{width:58px;height:58px;font-size:17px}#ipadTouch{padding:0 10px}}</style><div id="ipadTouch"><div class="itc"><button class="itb" data-code="ArrowLeft">◀</button><button class="itb" data-code="ArrowRight">▶</button></div><div class="itc"><button class="itb" data-code="ArrowDown">✦</button><button type="button" class="itb swordBtn" data-code="KeyS" aria-label="Sword attack" title="Sword attack"><svg viewBox="0 0 48 48" aria-hidden="true" focusable="false"><path d="M12 34 8 38l3 3 4-4 4 3 4-4-5-5 17-17 7-11-11 7-17 17-5-5-4 4Z" fill="#9defff" stroke="#eaffff" stroke-width="1.5" stroke-linejoin="round"/><path d="m18 31 17-17 7-11-21 22Z" fill="#4388c7"/><path d="m9 25 14 14" stroke="#ffd477" stroke-width="4" stroke-linecap="round"/><path d="m16 34-8 8" stroke="#b8753e" stroke-width="5" stroke-linecap="round"/><path d="m7 41 3 3" stroke="#ffe6ad" stroke-width="3" stroke-linecap="round"/></svg></button><button type="button" class="itb laserBtn" data-code="KeyL" aria-label="Laser attack" title="Laser attack"><svg viewBox="0 0 48 48" aria-hidden="true" focusable="false"><path d="m5 30 10-10 11 4 5 5-12 12-6-4 4-7-8 5Z" fill="#395675" stroke="#9defff" stroke-width="1.5" stroke-linejoin="round"/><path d="m14 20 7-6 10 5-5 6Z" fill="#8eb5d8" stroke="#e5faff" stroke-width="1.3"/><path d="m26 22 18-17" stroke="#ff397f" stroke-width="9" stroke-linecap="round" opacity=".33"/><path d="m26 22 18-17" stroke="#ff5f9d" stroke-width="5" stroke-linecap="round"/><path d="m26 22 18-17" stroke="#fff4fc" stroke-width="2" stroke-linecap="round"/><path d="m41 2 1 7 5 2-7 1-2 6-1-7-6-2 7-1Z" fill="#fff2f8"/><circle cx="20" cy="27" r="2.2" fill="#ff8abd"/></svg></button><button class="itb" data-code="Space">⬆</button></div></div><script>(()=>{const fire=(type,code)=>window.dispatchEvent(new KeyboardEvent(type,{code,bubbles:true}));document.querySelectorAll('#ipadTouch .itb').forEach(b=>{const c=b.dataset.code;const on=e=>{e.preventDefault();fire('keydown',c)};const off=e=>{e.preventDefault();fire('keyup',c)};b.addEventListener('pointerdown',on,{passive:false});b.addEventListener('pointerup',off,{passive:false});b.addEventListener('pointercancel',off,{passive:false});b.addEventListener('pointerleave',off,{passive:false});b.addEventListener('contextmenu',e=>e.preventDefault())});document.getElementById('ipadTouch').addEventListener('touchmove',e=>e.preventDefault(),{passive:false})})()<\/script>`;h=h.replace(/<\/body>/i,touch+'</body>');document.open();document.write(h);document.close()})().catch(e=>document.body.textContent='Could not load game: '+e)</script>
