@@ -1463,6 +1463,106 @@ h=(function compactMissionMenu(html){
   return html;
 })(h);
 
+h=(function separatedPlayfield(html){
+  function rep(a,b){const n=html.split(a).length-1;if(n!==1)throw Error('HUD patch anchor '+n+': '+a.slice(0,120));html=html.replace(a,()=>b);}
+  const top=html.indexOf('<div id="wrap">'),notices=html.indexOf('  <div id="message">',top);
+  const achievement=html.indexOf('  <section id="achievementPanel"',notices);
+  if(top<0||notices<0||achievement<0)throw Error('HUD structure not found');
+  html=html.slice(0,top)+`<div id="wrap">
+  <header id="missionHud" aria-label="Mission status">
+    <div id="hudTopRail">
+      <div id="controlLegend" role="note" aria-label="Game controls">
+        <span><b>← →</b> Move</span><span><b>↑ / Space</b> Jump ×2</span><span><b>↓</b> Phase dash</span>
+        <span><b>S</b> Sword</span><span><b>L</b> Laser</span><span><b>C</b> Forge shield</span>
+      </div>
+      <div id="hudTools">
+        <button id="hudDetailsBtn" type="button" aria-controls="equipmentPanel stats" aria-expanded="true">Hide details</button>
+        <button type="button" id="achievementBtn" aria-controls="achievementPanel" aria-expanded="false">Achievements 0/15</button>
+        <button id="soundBtn" type="button">🔊 SOUND</button>
+      </div>
+    </div>
+    <div id="hud">
+      <div class="panel" id="vitalPanel">
+        <div class="heroLine"><span class="label">Hero HP</span><b id="hearts">❤ 15 / 15</b></div>
+        <div class="gearRow shieldRow"><b id="shieldGear">Relic Shield</b><button type="button" id="forgeShield" aria-label="Forge relic shield" disabled>Forge (C)</button></div>
+        <div class="gearDetail" id="shieldGearDetail"></div><div class="shieldMeter"><div id="shieldGearFill"></div></div>
+      </div>
+      <div class="panel center" id="meterPanel">
+        <div class="barrow"><span class="label">Energy</span><div class="bar"><div class="fill" id="energyFill"></div></div><b id="energyText">100%</b></div>
+        <div class="barrow"><span class="label">Rescue</span><div class="bar"><div class="fill" id="rescueFill"></div></div><b id="rescueText">0%</b></div>
+      </div>
+      <div class="panel" id="stats">
+        <div class="statWide"> <b id="sectorText">LEVEL 1 — Neon Realm</b></div>
+        <div>Score: <b id="scoreText">0</b></div>
+        <div>Time: <b id="missionTimer">0:00</b></div>
+        <div>Keys: <b id="keyText">0 / 3</b></div>
+        <div>Relics: <b id="treasureText">0</b><span id="treasureTotal" hidden>0</span></div>
+        <div>Respawns: <b id="respawnText">3/3</b></div><div>CP: <b id="checkpointText">0/3</b></div>
+        <div class="hudExtra">Best: <b id="bestScoreText">0</b></div>
+        <div class="hudExtra statWide">Path: <b id="pathText">Defeat enemy to unlock</b></div>
+        <div class="hudExtra statWide"><b id="abilityText">Dash ready · Laser ready</b></div>
+      </div>
+      <div class="panel" id="equipmentPanel" aria-label="Current weapons">
+        <div class="gearRow"><span class="gearType">SWORD</span><b id="swordGear">Neon Sword</b></div><div class="gearDetail" id="swordGearDetail"></div>
+        <div class="gearRow"><span class="gearType">LASER</span><b id="laserGear">Neon Laser</b></div><div class="gearDetail" id="laserGearDetail"></div>
+      </div>
+    </div>
+    <div id="statusRail">
+      <div id="message"></div><div id="gearNotice" role="status" aria-live="polite"></div><div id="achievementNotice" role="status" aria-live="polite"></div>
+    </div>
+  </header>
+  <div id="gameViewport"><canvas id="game"></canvas></div>
+`+html.slice(achievement);
+  const soundStart=html.indexOf('  <button id="soundBtn" type="button" style="');
+  const soundEnd=html.indexOf('</button>',soundStart);
+  if(soundStart<0||soundEnd<0)throw Error('Legacy sound button not found');
+  html=html.slice(0,soundStart)+html.slice(soundEnd+9);
+  rep("    const dashTxt=player.dashCooldown<=0?'Dash ready':'Dash charging';",
+      "    document.getElementById('respawnText').textContent=player.respawnsLeft+'/'+(world.level===5?5:3);\n    document.getElementById('checkpointText').textContent=(world.checkpoints||[]).filter(c=>c.active).length+'/3';\n    const dashTxt=player.dashCooldown<=0?'Dash ready':'Dash charging';");
+  // The canvas is fitted to the actual flex child, never beneath the header.
+  rep(`  let W=innerWidth,H=innerHeight,dpr=Math.min(devicePixelRatio||1,2);
+  function resize(){
+    const touchInput=matchMedia('(pointer:coarse),(any-pointer:coarse),(hover:none)').matches||(typeof navigator!=='undefined'&&navigator.maxTouchPoints>0);
+    const sceneScale=touchInput?Math.max(1.18,900/Math.max(1,innerHeight),460/Math.max(1,innerWidth)):1.25;
+    W=innerWidth*sceneScale; H=innerHeight*sceneScale; dpr=Math.min(devicePixelRatio||1,2);
+    canvas.width=W*dpr; canvas.height=H*dpr;
+    canvas.style.width=innerWidth+'px'; canvas.style.height=innerHeight+'px';
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+  }
+  addEventListener('resize',resize); resize();`,`  const gameViewport=document.getElementById('gameViewport');
+  let W=innerWidth,H=innerHeight,dpr=Math.min(devicePixelRatio||1,2),physicsHeight=innerHeight;
+  function resize(){
+    const touchInput=matchMedia('(pointer:coarse),(any-pointer:coarse),(hover:none)').matches||(typeof navigator!=='undefined'&&navigator.maxTouchPoints>0);
+    const fullW=Math.max(1,innerWidth),fullH=Math.max(1,innerHeight);
+    const w=Math.max(1,gameViewport.clientWidth||fullW),h=Math.max(1,gameViewport.clientHeight||fullH);
+    const sceneScale=Math.max(touchInput?1.18:1.25,760/h,460/w);
+    // Keep fall and enemy cleanup thresholds consistent with the original full-screen rules.
+    physicsHeight=fullH*(touchInput?Math.max(1.18,900/fullH,460/fullW):1.25);
+    W=w*sceneScale;H=h*sceneScale;dpr=Math.min(devicePixelRatio||1,2);
+    const bw=Math.max(1,Math.round(w*dpr)),bh=Math.max(1,Math.round(h*dpr));
+    if(canvas.width!==bw)canvas.width=bw;
+    if(canvas.height!==bh)canvas.height=bh;
+    ctx.setTransform(bw/W,0,0,bh/H,0,0);
+  }
+  addEventListener('resize',resize);resize();
+  if(typeof ResizeObserver!=='undefined')new ResizeObserver(resize).observe(gameViewport);`);
+  rep("if(player.y>H+220)","if(player.y>physicsHeight+220)");
+  rep("if(e.y>H+260)","if(e.y>physicsHeight+260)");
+  // A compact mode keeps mobile panels short; expanded weapon details stay in the header.
+  rep("  const keys = {};",`  const detailsButton=document.getElementById('hudDetailsBtn'),missionHud=document.getElementById('missionHud');
+  const compactDefault=matchMedia('(pointer:coarse),(any-pointer:coarse),(hover:none),(max-width:780px),(max-height:600px)').matches||(typeof navigator!=='undefined'&&navigator.maxTouchPoints>0);
+  let compactHud=compactDefault;
+  function setHudCompact(compact){
+    compactHud=compact;missionHud.classList.toggle('compactHud',compact);
+    detailsButton.textContent=compact?'Gear & stats':'Hide details';
+    detailsButton.setAttribute('aria-expanded',String(!compact));resize();
+  }
+  detailsButton.addEventListener('click',()=>setHudCompact(!compactHud));
+  setHudCompact(compactHud);
+  const keys = {};`);
+  return html;
+})(h);
+
 const touch=`<style>
   #mobileControls{display:none!important}
   #touchControls{display:none;position:fixed;z-index:99999;left:0;right:0;bottom:max(8px,env(safe-area-inset-bottom));padding-left:max(8px,env(safe-area-inset-left));padding-right:max(8px,env(safe-area-inset-right));justify-content:space-between;align-items:flex-end;gap:8px;pointer-events:none;--tc-size:clamp(44px,13vw,65px);--tc-height:clamp(48px,13vw,62px)}
@@ -1521,6 +1621,93 @@ const touch=`<style>
     .touchGame #achievementPanel{top:40px;max-height:calc(100dvh - 110px)}
   }
 </style>
+<style>
+/* Dedicated interface and scenery: the game canvas can never sit below an overlapping bar. */
+#wrap{display:flex;flex-direction:column;width:100%;height:100vh;height:100dvh;overflow:hidden;isolation:isolate}
+#missionHud{max-height:42vh;max-height:42dvh;overflow:auto;overscroll-behavior:contain;flex:0 0 auto;position:relative;z-index:40;min-width:0;background:#071127;border-bottom:1px solid #4a95b968;padding:4px max(8px,env(safe-area-inset-right)) 3px max(8px,env(safe-area-inset-left));padding-top:max(4px,env(safe-area-inset-top))}
+#hudTopRail{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px;min-width:0}
+#missionHud #controlLegend{position:static;transform:none;min-width:0;max-width:none;width:auto;margin:0;padding:2px 0;border:0;border-radius:0;background:transparent;box-shadow:none;gap:3px 10px;font-size:11px;justify-content:flex-start;flex:1}
+#hudTools{display:flex;gap:5px;align-items:center;justify-content:flex-end;flex-shrink:0}
+#missionHud #hudTools button{position:static!important;top:auto!important;right:auto!important;display:inline-flex;align-items:center;justify-content:center;margin:0;padding:5px 8px;border:1px solid #496b8b;border-radius:6px;box-shadow:none;background:#152641;color:#d7eeff;font:700 11px Segoe UI,Arial,sans-serif;white-space:nowrap;pointer-events:auto;cursor:pointer}
+#missionHud #hudTools #achievementBtn{color:#ffe1a0;border-color:#8b734c}
+#missionHud #hud{position:static!important;inset:auto!important;display:grid;grid-template-columns:minmax(175px,1fr) minmax(160px,1fr) minmax(315px,1.45fr) minmax(210px,1fr);gap:5px;align-items:stretch;pointer-events:none}
+#missionHud #hud .panel{background:#0d1b32;box-shadow:none;backdrop-filter:none;min-width:0;padding:5px 8px;border-radius:7px;border:1px solid #2d4b68}
+#missionHud #hud .center{grid-column:auto;grid-row:auto;align-content:center}
+#missionHud .heroLine{display:flex;align-items:center;justify-content:space-between;gap:6px}
+#missionHud #hearts{font-size:19px;letter-spacing:.4px;color:#ff7fa8;white-space:nowrap}
+#missionHud .label{font-size:10px;letter-spacing:.07em;min-width:40px}
+#missionHud #vitalPanel .gearRow{font-size:11px;line-height:1.2;gap:3px;margin-top:4px}
+#missionHud #vitalPanel .gearDetail{font-size:10px;line-height:1.24;overflow-wrap:anywhere}
+#missionHud #forgeShield{margin:0;font-size:10px;padding:3px 6px}
+#missionHud #meterPanel .barrow{font-size:11px;gap:5px;min-width:0}
+#missionHud #meterPanel .barrow+.barrow{margin-top:7px!important}
+#missionHud #meterPanel .bar{height:10px;min-width:12px}
+#missionHud #stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px 7px;font-size:10px;line-height:1.24;text-align:left;white-space:normal;overflow-wrap:anywhere;align-content:center}
+#missionHud #stats>.statWide{grid-column:1/-1}
+#missionHud #sectorText{color:#94e6f3;font-size:11px}
+#missionHud #equipmentPanel{margin:0;max-width:none;align-content:center}
+#missionHud #equipmentPanel .gearRow{font-size:11px;line-height:1.2;margin:1px 0;gap:4px}
+#missionHud #equipmentPanel .gearRow:not(:first-child){margin-top:5px}
+#missionHud #equipmentPanel .gearDetail{font-size:10px;line-height:1.2}
+#missionHud.compactHud #hud{grid-template-columns:minmax(155px,1fr) minmax(130px,1fr) minmax(260px,1.4fr)}
+#missionHud.compactHud #equipmentPanel,#missionHud.compactHud .hudExtra{display:none!important}
+#statusRail{height:17px;min-height:17px;display:flex;gap:6px;align-items:center;justify-content:center;overflow:hidden}
+#statusRail #message,#statusRail #gearNotice,#statusRail #achievementNotice{position:static;inset:auto;transform:none;box-shadow:none;background:transparent;border:0;border-radius:0;padding:0;max-width:100%;width:auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font:700 10px Segoe UI,Arial,sans-serif;line-height:15px;letter-spacing:0;pointer-events:none}
+#statusRail #message{color:#c9e6ff}
+#statusRail #gearNotice:not(.visible),#statusRail #achievementNotice:not(.visible){display:none}
+#statusRail:has(.visible) #message{display:none}
+#statusRail #gearNotice{color:#83f2d8}
+#statusRail #achievementNotice{color:#ffdb81}
+#gameViewport{flex:1 1 0;min-height:0;min-width:0;width:100%;position:relative;overflow:hidden;background:#050816}
+#gameViewport #game{position:absolute;display:block;left:0;top:0;width:100%!important;height:100%!important;max-width:none;max-height:none}
+#wrap #touchControls{position:relative;inset:auto;flex:0 0 auto;width:100%;padding-top:5px;padding-bottom:max(5px,env(safe-area-inset-bottom));background:#071127;border-top:1px solid #4a95b968;z-index:42}
+#overlay{z-index:100000}
+@media(max-width:1050px){
+ #missionHud #hud{grid-template-columns:minmax(145px,1fr) minmax(125px,1fr) minmax(240px,1.6fr)}
+ #missionHud #equipmentPanel{grid-column:1/-1;display:grid;grid-template-columns:auto 1fr auto 1fr;align-items:center;gap:5px}
+ #missionHud #equipmentPanel .gearRow{margin:0}
+ #missionHud #equipmentPanel .gearRow:not(:first-child){margin:0}
+}
+@media(max-width:650px){
+ #missionHud{padding-left:max(5px,env(safe-area-inset-left));padding-right:max(5px,env(safe-area-inset-right))}
+ #missionHud #hudTopRail{gap:3px;margin-bottom:3px}
+ #missionHud #hudTools{gap:4px;margin-left:auto}
+ #missionHud #hudTools button{font-size:10px;padding:4px 6px}
+ #missionHud #controlLegend{font-size:9px;gap:2px 5px}
+ #missionHud #hud,#missionHud.compactHud #hud{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:3px}
+ #missionHud #hud .panel{padding:4px 5px}
+ #missionHud #hud .center{grid-column:auto;grid-row:auto}
+ #missionHud #hearts{font-size:16px;letter-spacing:0}
+ #missionHud .label{font-size:9px;min-width:33px}
+ #missionHud #vitalPanel .gearRow,#missionHud #meterPanel .barrow{font-size:10px}
+ #missionHud #vitalPanel .gearDetail{font-size:9px}
+ #missionHud #meterPanel .barrow+.barrow{margin-top:5px!important}
+ #missionHud #stats{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:2px 9px;font-size:10px}
+ #missionHud #stats>.statWide{flex-basis:100%}
+ #missionHud #stats>.statWide:first-child{flex-basis:auto}
+ #missionHud #sectorText{font-size:10px}
+ #missionHud #equipmentPanel{grid-column:1/-1;grid-template-columns:1fr 1.3fr;gap:3px}
+ #missionHud #equipmentPanel .gearRow,#missionHud #equipmentPanel .gearDetail{font-size:10px}
+ #statusRail{height:15px;min-height:15px}
+}
+.touchGame #missionHud #controlLegend{display:none}
+.touchGame #missionHud #hudTopRail{justify-content:flex-end}
+.touchGame #missionHud #forgeShield{display:none}
+@media(orientation:landscape) and (max-height:550px) and (min-width:500px){
+ .touchGame #missionHud{padding-bottom:1px}
+ .touchGame #missionHud #hud,.touchGame #missionHud.compactHud #hud{grid-template-columns:minmax(110px,1fr) minmax(100px,1fr) minmax(180px,1.5fr);gap:3px}
+ .touchGame #missionHud #hud .center{grid-column:auto;grid-row:auto}
+ .touchGame #missionHud #stats{grid-column:auto;grid-row:auto;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px 4px;font-size:9px}
+ .touchGame #missionHud #stats>.statWide{grid-column:1/-1}
+ .touchGame #missionHud #hud .panel{padding:3px 5px}
+ .touchGame #missionHud #hudTools button{padding:3px 6px;font-size:10px}
+ .touchGame #missionHud #hearts{font-size:15px}
+ .touchGame #missionHud #vitalPanel .gearDetail{font-size:9px}
+ .touchGame #missionHud .gearRow{margin-top:2px}
+ .touchGame #statusRail{height:13px;min-height:13px}
+ .touchGame #missionHud #equipmentPanel{grid-column:1/-1}
+}
+</style>
 <nav id="touchControls" aria-label="Mobile game controls" hidden>
   <div class="touchMove" role="group" aria-label="Movement">
     <button type="button" class="touchKey" data-code="ArrowLeft" aria-label="Move left"><span class="touchGlyph" aria-hidden="true">◀</span><span class="touchLabel">Left</span></button>
@@ -1537,6 +1724,7 @@ const touch=`<style>
 <script>
 (()=>{
   const root=document.getElementById('touchControls'),overlay=document.getElementById('overlay'),forge=document.getElementById('forgeShield');
+  document.getElementById('wrap').appendChild(root);
   const buttons=[...root.querySelectorAll('[data-code]')],forgeKey=buttons.find(b=>b.dataset.code==='KeyC');
   const active=new Map(),counts=new Map(),pulses=new Map();
   let touched=false;
