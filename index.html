@@ -712,10 +712,7 @@ h=(function equipmentV2Patch(html){
   rep("  const shieldCost=3;",`  const shieldTiers=[
     {name:'Relic Shield',cost:3,hp:3,color:'#76f9ba',shape:'round'},
     {name:'Crystal Aegis',cost:5,hp:5,color:'#60eaff',shape:'kite'},
-    {name:'Solar Bulwark',cost:7,hp:10,color:'#ffcf62',shape:'hex'},
-    {name:'Void Bastion',cost:10,hp:20,color:'#b68cff',shape:'crest'},
-    {name:'Dragon Aegis',cost:14,hp:40,color:'#ff7852',shape:'wings'},
-    {name:'Omega Relic Shield',cost:19,hp:80,color:'#ff73c9',shape:'omega'}
+    {name:'Solar Bulwark',cost:7,hp:10,color:'#ffcf62',shape:'hex'}
   ];
   const achievementDefs=[
     {id:'first',name:'First Strike',desc:'Defeat your first enemy',pts:150,check:()=>enemiesDefeated()>=1},
@@ -726,8 +723,8 @@ h=(function equipmentV2Patch(html){
     {id:'relic25',name:'Relic Hunter',desc:'Collect 25 relics',pts:500,check:()=>player.treasure>=25},
     {id:'relic50',name:'Relic Master',desc:'Collect 50 relics',pts:750,check:()=>player.treasure>=50},
     {id:'forge',name:'Relic Smith',desc:'Forge your first shield',pts:150,check:()=>player.shieldLevel>=1},
-    {id:'bastion',name:'Living Fortress',desc:'Forge shield level 4',pts:400,check:()=>player.shieldLevel>=4},
-    {id:'omega',name:'Omega Defender',desc:'Forge the final shield',pts:700,check:()=>player.shieldLevel>=shieldTiers.length},
+    {id:'bastion',name:'Crystal Defender',desc:'Forge shield level 2',pts:200,check:()=>player.shieldLevel>=2},
+    {id:'omega',name:'Solar Defender',desc:'Forge the max-level Solar Bulwark',pts:300,check:()=>player.shieldLevel>=shieldTiers.length},
     {id:'realm1',name:'First Escape',desc:'Complete the first realm',pts:250,check:()=>player.realmsCleared>=1},
     {id:'realm3',name:'Realm Conqueror',desc:'Complete three realms',pts:400,check:()=>player.realmsCleared>=3},
     {id:'clean',name:'Survivor',desc:'Complete a realm without respawning',pts:300,check:()=>!!player.cleanRealm},
@@ -1363,7 +1360,7 @@ h=(function shieldRepairAndHiddenWeapons(html){
     player.relicsSpent=(player.relicsSpent||0)+relics;
     player.shield+=restored;
     burst(player.x+player.w/2,player.y+player.h/2,8+Math.min(12,relics*2),tier.color);
-    gearNotice('OMEGA SHIELD REPAIRED · +'+restored+' HP · '+relics+' RELIC'+(relics===1?'':'S')+' USED');
+    gearNotice(tier.name.toUpperCase()+' REPAIRED · +'+restored+' HP · '+relics+' RELIC'+(relics===1?'':'S')+' USED');
     return restored;
   }`);
   rep("'MAX · '+stock+' relics'", "'MAX · '+stock+' spare relic'+(stock===1?'':'s')+' · auto repair: +2 HP/relic'");
@@ -1379,7 +1376,7 @@ h=(function shieldRepairAndHiddenWeapons(html){
   rep("    drawLaserModel(x+(player.face>0?24:10),y+37,t);","    if(started&&!player.dead&&!player.won&&player.laserFlash>0)drawLaserModel(x+(player.face>0?24:10),y+37,t);");
   rep("    if(player.attackTime>0){\n      const phase=", "    if(started&&!player.dead&&!player.won&&player.attackTime>0){\n      const phase=");
   rep("      ctx.restore();\n    }\n    drawSwordModel(handX,handY,bladeAngle,weapon,t);", "      ctx.restore();\n      drawSwordModel(handX,handY,bladeAngle,weapon,t);\n    }");
-  rep("Spend more relics to forge stronger shield tiers. Achievements grant bonus points once per mission.", "Spend more relics to upgrade the shield. At max level, each spare relic automatically repairs up to 2 shield HP. Achievements grant bonus points once per mission.");
+  rep("Spend more relics to forge stronger shield tiers. Achievements grant bonus points once per mission.", "Spend 5 and then 7 additional relics to upgrade the shield to max level 3 (10 HP). At max level, each spare relic repairs up to 2 shield HP. Achievements grant bonus points once per mission.");
   return html;
 })(h);
 
