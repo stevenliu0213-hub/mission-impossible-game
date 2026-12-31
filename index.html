@@ -1029,4 +1029,323 @@ h=(function equipmentV2Patch(html){
   return html;
 })(h);
 
+h=(function difficultyAndForgedArt(html){
+  function rep(a,b){const n=html.split(a).length-1;if(n!==1)throw Error('Difficulty patch target '+n+': '+a.slice(0,100));html=html.replace(a,()=>b);}
+  function between(start,end,newCode){const a=html.indexOf(start),b=html.indexOf(end,a+start.length);if(a<0||b<a||html.indexOf(start,a+1)!==-1)throw Error('Art function target '+start);html=html.slice(0,a)+newCode+html.slice(b);}
+  rep('  let bestScore=0;',`  let bestScore=0;
+  const modes={
+    easy:{name:'Easy',bonus:0,desc:'Original realms and enemies',color:'#8bffb6'},
+    medium:{name:'Medium',bonus:1,desc:'+1 enemy damage · raised routes · high relic ledges',color:'#ffd277'},
+    hard:{name:'Hard',bonus:2,desc:'+2 enemy damage · stacked steps · narrow high relic ledges',color:'#ff8a9c'}
+  };
+  let selectedDifficulty='easy',runDifficulty='easy';
+  function modeKey(mode){return mode==='easy'?scoreKey:scoreKey+'.'+mode;}
+  function modeName(mode=runDifficulty){return modes[mode].name;}
+  function setMenuDifficulty(mode){
+    if(!modes[mode]||started)return;
+    selectedDifficulty=mode;
+    scores=localRows(mode);showLocalScores=false;bestScore=scores.reduce((n,r)=>Math.max(n,r.score),0);
+    if(boardUi&&boardUi.modeButtons){
+      for(const [key,b] of Object.entries(boardUi.modeButtons)){b.classList.toggle('selected',key===mode);b.setAttribute('aria-pressed',String(key===mode));}
+      boardUi.modeHint.textContent=modes[mode].desc;
+      if(boardUi.privacyNote)boardUi.privacyNote.textContent=mode==='easy'?'Use a nickname, not your real name. Easy scores can appear publicly.':'Medium and Hard scores stay on this browser.';
+    }
+    renderBoardRows();if(mode==='easy')refreshPublicBoard();
+  }
+  function configureDifficultyTerrain(){
+    if(runDifficulty==='easy')return;
+    const hard=runDifficulty==='hard',base=world.platforms.slice(),hazards=world.hazards;
+    const terrainEnd=world.friend.x-115;
+    const valid=(p)=>p.x>=12&&p.x+p.w<=terrainEnd&&p.y>=255&&!world.platforms.some(q=>hit(p,q))&&!hazards.some(q=>hit(p,q));
+    // Stacked solid steps: terrain rises above the original floor, so simply walking forward no longer works.
+    const main=base.filter(p=>!p.obstacle&&!p.indestructible&&p.h>=75&&p.w>=215);
+    for(const p of main){
+      const rise=hard?100:72,wide=hard?120:112;
+      const minX=Math.max(p.x+30,p.x===0?200:0),maxX=Math.min(p.x+p.w-wide-25,terrainEnd-wide);
+      if(maxX<minX)continue;
+      // Spread fixed candidates over the platform. Keep room to approach from either side.
+      const spots=[.44,.67,.20,.83,.03].map(f=>Math.round(minX+(maxX-minX)*f));
+      let first=null;
+      for(const x of spots){
+        const step={x,y:p.y-rise,w:wide,h:rise,challengeStep:true,challengeSafe:true};
+        const standing={x:x+6,y:step.y-65,w:wide-12,h:64};
+        if(valid(step)&&valid(standing)){
+          world.platforms.push(step);first=step;break;
+        }
+      }
+      if(hard&&first){
+        const topW=64,topH=64,topX=first.x+first.w-topW-7;
+        const second={x:topX,y:first.y-topH,w:topW,h:topH,challengeStep:true,challengeSafe:true};
+        if(valid(second)&&valid({x:topX+4,y:second.y-64,w:topW-8,h:63}))world.platforms.push(second);
+      }
+    }
+    // The late realms already have a high route. Add raised tiers on floating ledges too.
+    if(world.level>=4){
+      for(const p of base.filter(p=>p.h<=40&&p.w>=155&&!p.obstacle)){
+        const rise=hard?90:60,wide=hard?75:92;
+        for(const x of [p.x+p.w-wide-8,p.x+8]){
+          const step={x,y:p.y-rise,w:wide,h:rise,challengeStep:true,challengeSafe:true};
+          if(valid(step)&&valid({x:x+4,y:step.y-65,w:wide-8,h:64})){world.platforms.push(step);break;}
+        }
+      }
+    }
+    // Preserve every relic, but move it onto a reachable high perch. A player must land on the perch.
+    const used=[];
+    for(const t of world.treasures){
+      const originalX=t.x;
+      const supports=world.platforms.filter(p=>!p.obstacle&&!p.indestructible&&p.w>=80&&p.y>=(hard?415:360)&&p.x<terrainEnd)
+        .sort((a,b)=>Math.abs(a.x+a.w/2-originalX)+Math.abs(a.y-t.y)*.32-(Math.abs(b.x+b.w/2-originalX)+Math.abs(b.y-t.y)*.32));
+      let perch=null;
+      const lift=hard?164:108,wide=hard?66:100;
+      for(const p of supports.slice(0,8)){
+        const centers=[p.x+p.w-10,p.x+10,p.x+p.w*.7,p.x+p.w*.3,p.x+p.w+48,p.x-48];
+        centers.sort((a,b)=>Math.abs(a-originalX)-Math.abs(b-originalX));
+        for(const center of centers){
+          const x=Math.round(center-wide/2),y=p.y-lift;
+          const q={x,y,w:wide,h:18,challengeRelicLedge:true,challengeSafe:true};
+          const standing={x:x+2,y:y-60,w:wide-4,h:59};
+          // Allow ledges beside their launch platform so one can jump around the underside.
+          const leftRoom=x-p.x,rightRoom=p.x+p.w-(x+wide);
+          if(Math.max(leftRoom,rightRoom)<37||!valid(q)||!valid(standing))continue;
+          if(used.some(u=>Math.abs(u.x-center)<55&&Math.abs(u.y-y)<60))continue;
+          if(Math.abs(center-originalX)>520)continue;
+          world.platforms.push(q);perch=q;break;
+        }
+        if(perch)break;
+      }
+      if(!perch){
+        const elevated=world.platforms.filter(p=>!p.obstacle&&!p.indestructible&&p.w>=64&&p.y>=255&&p.y<=470&&p.x+p.w<terrainEnd&&Math.abs(p.x+p.w/2-originalX)<700)
+          .sort((a,b)=>Math.abs(a.x+a.w/2-originalX)-Math.abs(b.x+b.w/2-originalX));
+        perch=elevated.find(p=>{
+          const x=p.x+p.w/2,y=p.y;
+          return !used.some(u=>Math.abs(u.x-x)<45&&Math.abs(u.y-y)<45)&&valid({x:x-18,y:y-57,w:36,h:56});
+        });
+      }
+      if(perch){
+        t.x=Math.round(perch.x+perch.w/2);t.y=perch.y-31;t.challengeRelic=true;t.perchY=perch.y;
+        perch.challengeSafe=true;used.push({x:t.x,y:perch.y});
+      }
+    }
+    // Relocate supplies buried by new steps onto the corresponding safe surface.
+    for(const f of world.foods){
+      const box={x:f.x-10,y:f.y-10,w:35,h:35};
+      if(!world.platforms.some(p=>p.challengeStep&&hit(box,p)))continue;
+      const support=world.platforms.filter(p=>p.x+18<=f.x&&f.x<=p.x+p.w-18).sort((a,b)=>a.y-b.y)[0];
+      if(support)f.y=support.y-34;
+    }
+  }`);
+  rep('    configureVoidTerrain();\n    // Levels 1-4:', '    configureVoidTerrain();\n    configureDifficultyTerrain();\n    // Levels 1-4:');
+  rep('        if(p.w<80) continue;', '        if(p.w<80||p.challengeRelicLedge) continue;');
+  // Prevent raised-platform geometry from trapping enemies inside existing steps.
+  rep('if(unsafe||world.platforms.some(q=>q.obstacle&&hit(box,q))) continue;', 'if(unsafe||world.platforms.some(q=>(q.obstacle||(runDifficulty!==\'easy\'&&q!==p))&&hit(box,q))) continue;');
+  // Avoid dropping keys inside solid steps and under ledges where they cannot be retrieved.
+  rep('      if(unsafe) continue;\n      const dx=kx-x,dy=ky-y;', '      if(unsafe||(runDifficulty!==\'easy\'&&world.platforms.some(q=>q!==p&&hit(test,q)))) continue;\n      const dx=kx-x,dy=ky-y;');
+  rep('    if(player.inv>0||player.dead||player.won)return;\n    if(player.relicShieldCrafted',`    if(player.inv>0||player.dead||player.won)return;
+    if(runDifficulty!=='easy'&&/^(Enemy attack|Enemy bite|Boss strike|Boss plasma|Boss shockwave|Lightning Rod|Lightning strike|Explosion Mace|Explosive orb)$/.test(reason))n+=modes[runDifficulty].bonus;
+    if(player.relicShieldCrafted`);
+  rep('      if(!t.taken && hit(player,{x:t.x-8,y:t.y-8,w:36,h:36})){', '      if(!t.taken && (!t.challengeRelic||(player.onGround&&Math.abs(player.y+player.h-t.perchY)<5)) && hit(player,{x:t.x-8,y:t.y-8,w:36,h:36})){');
+  rep('if(p.indestructible || !overlaps || p.w<120)', 'if(p.indestructible || p.challengeSafe || !overlaps || p.w<120)');
+  // Ensure a raised relic ledge is unmistakable, and distinguish new challenge terrain.
+  rep('    drawBarrierMarks();\n    drawCombatGate(t);',`    drawBarrierMarks();
+    if(runDifficulty!=='easy'){
+      for(const p of world.platforms){
+        if(!p.challengeStep&&!p.challengeRelicLedge)continue;
+        const x=p.x-cameraX;if(x+p.w<0||x>W)continue;
+        const color=p.challengeRelicLedge?'#ffe389':modes[runDifficulty].color;
+        neonLine(x,p.y,x+p.w,p.y,color,2.6,.95);
+        ctx.save();ctx.fillStyle=color;ctx.font='bold 9px Segoe UI';ctx.textAlign='center';
+        if(!isPlatformLocked(p))ctx.fillText(p.challengeRelicLedge?'◆ RELIC PERCH':'▲',x+p.w/2,p.y-8);
+        ctx.restore();
+      }
+    }
+    drawCombatGate(t);`);
+  // Retain original Easy public leaderboard and separate local score files by difficulty.
+  rep('  function localRows(){\n    try{const old=JSON.parse(localStorage.getItem(scoreKey)', '  function localRows(mode=selectedDifficulty){\n    try{const old=JSON.parse(localStorage.getItem(modeKey(mode))');
+  rep('    const {list,heading,status,toggle,importButton}=boardUi;\n    heading.textContent=showLocalScores||publicRows===null?',`    const {list,heading,status,toggle,importButton,refresh}=boardUi;
+    if(selectedDifficulty!=='easy'){
+      heading.textContent=modeName(selectedDifficulty).toUpperCase()+' · LOCAL LEADERBOARD — TOP 10';
+      status.textContent='This browser only · separate '+modeName(selectedDifficulty)+' records';
+      if(toggle)toggle.hidden=true;if(importButton)importButton.hidden=true;if(refresh)refresh.hidden=true;
+      list.replaceChildren();
+      if(!scores.length){const li=document.createElement('li');li.textContent='No '+modeName(selectedDifficulty)+' scores yet.';list.appendChild(li);}
+      for(const row of scores){
+        const li=document.createElement('li'),who=document.createElement('span'),points=document.createElement('b'),time=document.createElement('span');
+        who.textContent=row.name+' · '+(row.win?'WON':'DNF · L'+row.level);points.textContent=row.score.toLocaleString();
+        time.className='winTime';const ms=row.win?winningTime(row):elapsedTime(row);
+        time.textContent=Number.isFinite(ms)?formatWinTime(ms):'—';li.append(who,time,points);list.appendChild(li);
+      }
+      return;
+    }
+    if(toggle)toggle.hidden=false;if(refresh)refresh.hidden=false;
+    heading.textContent=showLocalScores||publicRows===null?`);
+  rep("?'LOCAL LEADERBOARD — TOP 10':'PUBLIC LEADERBOARD — TOP 10';", "?'EASY · LOCAL LEADERBOARD — TOP 10':'EASY · PUBLIC LEADERBOARD — TOP 10';");
+  rep("if(e.key===scoreKey||e.key===null){scores=localRows();", "if(e.key===modeKey(selectedDifficulty)||e.key===null){scores=localRows();");
+  rep("    scores=localRows();scores.push(row);\n    if(publicBoardConfig){writePending", "    scores=localRows(runDifficulty);scores.push(row);\n    if(publicBoardConfig&&runDifficulty==='easy'){writePending");
+  rep("    try{localStorage.setItem(scoreKey,JSON.stringify(scores))}catch(_){}", "    try{localStorage.setItem(modeKey(runDifficulty),JSON.stringify(scores))}catch(_){}");
+  rep("  async function publishSavedScores(nickname){\n    if(!publicBoardConfig)return;", "  async function publishSavedScores(nickname){\n    if(!publicBoardConfig||selectedDifficulty!=='easy')return;");
+  rep("    const heading=document.createElement('h3');heading.textContent='LEADERBOARD — FASTEST WINS FIRST';",`    const difficulty=document.createElement('section');difficulty.className='modeSelect';difficulty.setAttribute('aria-label','Difficulty');
+    const modeLabel=document.createElement('b');modeLabel.textContent='CHOOSE DIFFICULTY';difficulty.appendChild(modeLabel);
+    const modeRow=document.createElement('div');modeRow.className='modeButtons';const modeButtons={};
+    for(const [key,mode] of Object.entries(modes)){
+      const b=document.createElement('button');b.type='button';b.textContent=mode.name;b.style.setProperty('--mode-color',mode.color);
+      b.setAttribute('aria-pressed',String(key===selectedDifficulty));if(key===selectedDifficulty)b.classList.add('selected');
+      b.onclick=()=>setMenuDifficulty(key);modeButtons[key]=b;modeRow.appendChild(b);
+    }
+    const modeHint=document.createElement('small');modeHint.textContent=modes[selectedDifficulty].desc;
+    difficulty.append(modeRow,modeHint);entry.after(difficulty);
+    const heading=document.createElement('h3');heading.textContent='LEADERBOARD — FASTEST WINS FIRST';`);
+  rep('    boardUi={list,heading,status,toggle,importButton};renderBoardRows();refreshPublicBoard();', '    boardUi={list,heading,status,toggle,importButton,refresh,modeButtons,modeHint,privacyNote:null};renderBoardRows();refreshPublicBoard();');
+  rep("note.textContent='Your nickname, score, result and playing time will appear publicly. Use a nickname, not your real name. To share older timed scores, enter the same nickname and click Publish my saved scores.';entry.appendChild(note);", "note.textContent=selectedDifficulty==='easy'?'Use a nickname, not your real name. Easy scores can appear publicly.':'Medium and Hard scores stay on this browser.';entry.appendChild(note);boardUi.privacyNote=note;");
+  rep("      playerName=entered.slice(0,24);runSaved=false;", "      runDifficulty=selectedDifficulty;bestScore=localRows(runDifficulty).reduce((n,r)=>Math.max(n,r.score),0);playerName=entered.slice(0,24);runSaved=false;");
+  rep("    sectorText.textContent='LEVEL '+world.level+' — '+world.levelName;\n    const gate=", "    sectorText.textContent=modeName().toUpperCase()+' · LEVEL '+world.level+' — '+world.levelName;\n    const gate=");
+  rep("result.textContent='Score recorded for '+playerName+': '", "result.textContent=modeName(runDifficulty)+' · Score recorded for '+playerName+': '");
+  // Forged steel and energy illustrations, drawn at runtime and changing by equipment tier.
+  between('  function drawSwordModel(x,y,angle,weapon,t){','  function drawLaserModel(x,y,t){',`  function flameEdge(length,width,t,color,hot,level){
+    ctx.save();
+    for(let j=0;j<Math.round(length/6);j++){
+      const f=j/Math.max(1,Math.round(length/6)-1),px=9+f*(length-10);
+      const edge=width*(.75+.25*Math.sin(f*Math.PI))*(1-.65*Math.pow(f,6));
+      const phase=t*.009+j*1.9,amp=(3+level*1.45)*(0.5+0.5*Math.sin(phase));
+      for(const side of [-1,1]){
+        ctx.globalAlpha=.22+.38*(.5+.5*Math.sin(phase+side));
+        ctx.shadowColor=color;ctx.shadowBlur=9+level*2;ctx.strokeStyle=color;ctx.lineWidth=1.5+level*.25;
+        ctx.beginPath();ctx.moveTo(px,side*edge);
+        ctx.bezierCurveTo(px-8,side*(edge+amp*.45),px+3+Math.sin(phase)*6,side*(edge+amp*1.3),px-2+Math.cos(phase)*5,side*(edge+amp+3));
+        ctx.stroke();
+        ctx.globalAlpha=.6;ctx.strokeStyle=hot;ctx.lineWidth=.9;ctx.beginPath();ctx.moveTo(px,side*edge);ctx.lineTo(px+4,side*(edge+amp*.55));ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+  function drawSwordModel(x,y,angle,weapon,t){
+    const i=tierIndex(swordTiers)+1,L=[49,63,78,91,106][i-1],w=[4.6,6.5,8,7.8,10.5][i-1];
+    const col=weapon.color,hot=i===3?'#fffbbc':i===4?'#e8caff':'#ffe3a4';
+    ctx.save();ctx.translate(x,y);ctx.rotate(angle);if(player.face<0)ctx.scale(1,-1);
+    const silhouettes=[
+      [[9,-w],[L-13,-w],[L,0],[L-13,w],[9,w]],
+      [[9,-w*.75],[L*.24,-w],[L*.8,-w*.75],[L,0],[L*.8,w*.75],[L*.24,w],[9,w*.75]],
+      [[9,-w*.72],[L*.19,-w*1.15],[L*.73,-w*.90],[L*.91,-w*.48],[L,0],[L*.76,w*.82],[L*.27,w],[9,w*.72]],
+      [[9,-w*.55],[L*.42,-w*.78],[L*.78,-w*1.05],[L+2,-w*1.8],[L-4,-w*.15],[L*.60,w*.53],[9,w*.52]],
+      [[9,-w*.6],[L*.19,-w*1.35],[L*.30,-w*.7],[L*.48,-w*1.1],[L*.58,-w*.62],[L*.77,-w*.95],[L*.86,-w*.42],[L+4,0],[L*.86,w*.42],[L*.77,w*.95],[L*.58,w*.62],[L*.48,w*1.1],[L*.30,w*.7],[L*.19,w*1.35],[9,w*.6]]
+    ];
+    if(i>=3)flameEdge(L,w,t,i===3?'#ff8b20':i===4?'#aa63ff':'#ff4931',hot,i);
+    const steel=ctx.createLinearGradient(0,-w*1.4,0,w*1.4);
+    steel.addColorStop(0,'#46556c');steel.addColorStop(.12,'#f1f6ff');steel.addColorStop(.26,i===3?'#fff7a1':i===4?'#e9d8ff':i===5?'#fff0c8':'#e1ffff');steel.addColorStop(.46,i===4?'#422c64':i===5?'#56213a':'#8fa8bb');steel.addColorStop(.58,'#29394d');steel.addColorStop(.79,col);steel.addColorStop(.94,'#f6ffff');steel.addColorStop(1,'#39475a');
+    ctx.shadowColor=col;ctx.shadowBlur=5+i*3;
+    gearPoly(silhouettes[i-1],steel,i>=3?hot:'#ddebff',.85+i*.1);
+    ctx.shadowBlur=0;
+    // Central forged ridge, contrasting bevel and elongated fuller.
+    ctx.strokeStyle=i>=3?hot:'#e6f6ff';ctx.lineWidth=1.2;
+    ctx.beginPath();ctx.moveTo(11,0);ctx.lineTo(L*.68,i===4?-w*.25:0);ctx.lineTo(L-4,i===4?-w*1.45:0);ctx.stroke();
+    ctx.strokeStyle=i>=3?col:'#677d94';ctx.lineWidth=2.2;ctx.beginPath();ctx.moveTo(13,2);ctx.lineTo(L*.65,i===4?-1:2);ctx.stroke();
+    if(i>=4){for(let j=0;j<4;j++){const px=18+j*10;gearGem(px,-2,1.6,col);}}
+    // Wrapped leather grip, metal pommel, quillons and faceted jewel.
+    const grip=ctx.createLinearGradient(0,-4,0,4);grip.addColorStop(0,'#855b37');grip.addColorStop(.5,'#291b20');grip.addColorStop(1,'#a06a42');
+    gearPoly([[-17,-4],[8,-4],[8,4],[-17,4]],grip,'#594137',.7);
+    ctx.strokeStyle='#d3a06b';ctx.lineWidth=.65;for(let j=-16;j<6;j+=4){ctx.beginPath();ctx.moveTo(j,-4);ctx.lineTo(j+3,4);ctx.stroke();}
+    const gold=ctx.createLinearGradient(0,-18,0,18);gold.addColorStop(0,'#70401f');gold.addColorStop(.25,'#ffe0a0');gold.addColorStop(.53,'#a97832');gold.addColorStop(.8,'#fff0a9');gold.addColorStop(1,'#6b301d');
+    const guard=[
+      [[3,-8],[9,-8],[11,-4],[11,4],[9,8],[3,8],[5,3],[5,-3]],
+      [[0,-11],[6,-14],[11,-8],[14,-4],[14,4],[11,8],[6,14],[0,11],[4,4],[4,-4]],
+      [[0,-17],[8,-14],[12,-7],[17,-4],[17,4],[12,7],[8,14],[0,17],[4,7],[3,0],[4,-7]],
+      [[-1,-13],[7,-17],[13,-12],[15,-5],[15,5],[13,12],[7,17],[-1,13],[3,5],[3,-5]],
+      [[-5,-20],[5,-17],[10,-10],[19,-5],[19,5],[10,10],[5,17],[-5,20],[-1,9],[4,0],[-1,-9]]
+    ][i-1];
+    ctx.shadowBlur=i>=3?12:3;ctx.shadowColor=col;gearPoly(guard,i>=3?gold:'#718398',i>=3?'#fff1c3':'#d6eaff',1.2);
+    gearPoly([[-22,-4],[-17,-6],[-13,-3],[-13,3],[-17,6],[-22,4]],i>=3?gold:'#7c8ea9','#dcebff',.8);
+    if(i>=2)gearGem(9,0,3.2+i*.45,col);
+    if(i===5){
+      ctx.fillStyle='#ff4c69';ctx.shadowColor='#ff8233';ctx.shadowBlur=13;
+      ctx.beginPath();ctx.moveTo(9,5);ctx.bezierCurveTo(-1,-1,3,-10,9,-5);ctx.bezierCurveTo(15,-10,19,-1,9,5);ctx.fill();
+    }
+    ctx.restore();
+  }
+`);
+  between('  function drawLaserModel(x,y,t){','  function drawShieldModel(x,y,t){',`  function drawLaserModel(x,y,t){
+    const i=tierIndex(laserTiers)+1,w=laserTier(),L=[20,27,35,43,52][i-1],r=[5,7,9,11,13][i-1];
+    ctx.save();ctx.translate(x,y);ctx.scale(player.face,1);
+    const body=ctx.createLinearGradient(0,-r-6,0,r+6);body.addColorStop(0,'#d5dce8');body.addColorStop(.18,'#707e91');body.addColorStop(.42,'#222b3b');body.addColorStop(.67,'#141b28');body.addColorStop(.88,'#647287');body.addColorStop(1,'#bdcbda');
+    const shells=[
+      [[-9,-r*.5],[0,-r],[L-5,-r],[L,-r*.55],[L,r*.55],[L-5,r],[0,r],[-9,r*.5]],
+      [[-11,-r*.55],[-3,-r],[L*.65,-r],[L-3,-r*.60],[L,r*.6],[L*.6,r],[-2,r],[-11,r*.5]],
+      [[-13,0],[-7,-r],[0,-r-2],[L*.72,-r-2],[L,-r*.65],[L,r*.65],[L*.68,r+2],[2,r],[-7,r]],
+      [[-14,-r*.65],[-4,-r-3],[L*.62,-r-3],[L-3,-r],[L,r],[L*.65,r+3],[-4,r+3],[-14,r*.65]],
+      [[-17,-r*.7],[-5,-r-4],[L*.74,-r-4],[L,-r],[L,r],[L*.74,r+4],[-5,r+4],[-17,r*.7]]
+    ];
+    gearPoly(shells[i-1],body,'#c6d3e2',.8);
+    gearPoly([[-8,2],[3,3],[-1,15],[-8,14]],'#2a3445','#8c9bad',.8);
+    ctx.strokeStyle='#7d8ca0';ctx.lineWidth=.8;for(let j=5;j<13;j+=3){ctx.beginPath();ctx.moveTo(-6,j);ctx.lineTo(-1,j);ctx.stroke();}
+    // Illuminated power cell, armoured panels, heat fins and focusing lens.
+    const chamberX=i>=3?1:4,chamberW=L*.53;
+    ctx.shadowColor=w.color;ctx.shadowBlur=6+i*2;
+    const core=ctx.createLinearGradient(0,-r*.5,0,r*.5);core.addColorStop(0,w.color);core.addColorStop(.48,'#ffffff');core.addColorStop(1,w.color);
+    gearPoly([[chamberX,-r*.62],[chamberX+chamberW,-r*.62],[chamberX+chamberW+3,0],[chamberX+chamberW,r*.62],[chamberX,r*.62]],core,w.color,1);
+    ctx.shadowBlur=0;
+    for(let j=0;j<i+1;j++){const k=chamberX+j*(chamberW/(i+1));gearPoly([[k,-r*.8],[k+2,-r*.8],[k+4,r*.8],[k+2,r*.8]],'#4b596c','#9bacc2',.6);}
+    if(i>=2){for(const side of [-1,1])gearPoly([[3,side*r],[L*.7,side*r],[L*.77,side*(r+4)],[5,side*(r+3)]],body,'#8798b2',.7);}
+    if(i>=3){
+      gearPoly([[-7,-r],[3,-r-5],[14,-r-5],[17,-r]],body,w.color,.9);
+      gearGem(6,-r-2,3.3,w.color);
+    }
+    if(i>=4){for(const side of [-1,1])gearPoly([[L*.57,side*r],[L-4,side*(r+5)],[L+3,side*(r+2)],[L+3,side*(r*.66)],[L*.63,side*(r*.52)]],body,w.color,1);}
+    if(i===5){for(const side of [-1,1]){ctx.fillStyle='#1b2434';ctx.strokeStyle='#c6b7aa';ctx.lineWidth=1;ctx.fillRect(L-15,side*r*.72-3,19,6);ctx.strokeRect(L-15,side*r*.72-3,19,6);}}
+    ctx.shadowColor=w.color;ctx.shadowBlur=9+i*2;ctx.fillStyle=w.color;ctx.fillRect(L-2,-r*.50,4,r);ctx.fillStyle='#fff';ctx.fillRect(L,-r*.25,2,r*.5);
+    if(player.laserFlash>0){
+      ctx.globalAlpha=Math.min(.95,player.laserFlash*9);
+      const flash=ctx.createRadialGradient(L+5,0,1,L+5,0,13+i*3);flash.addColorStop(0,'#fff');flash.addColorStop(.28,w.color);flash.addColorStop(1,w.color+'00');
+      ctx.fillStyle=flash;ctx.beginPath();ctx.arc(L+5,0,13+i*3,0,Math.PI*2);ctx.fill();
+    }
+    ctx.restore();
+  }
+`);
+  between('  function drawShieldModel(x,y,t){','  function drawLaserProjectile(l,t){',`  function drawShieldModel(x,y,t){
+    const tier=shieldTier();if(!tier)return;
+    const level=player.shieldLevel,charge=player.shield/Math.max(1,tier.hp),col=tier.color;
+    const active=charge>0,r=[13,16,18,21,25,27][level-1],ry=[16,23,24,27,29,32][level-1];
+    ctx.save();ctx.translate(x,y);
+    // Fitted shield carried beside the hero: buckler, kite, heater shield, obsidian crest, dragon and Omega.
+    const shape=[
+      Array.from({length:20},(_,j)=>[r*Math.cos(j*Math.PI/10),ry*Math.sin(j*Math.PI/10)]),
+      [[0,-ry],[-r,-ry*.42],[-r*.8,ry*.40],[0,ry],[r*.8,ry*.4],[r,-ry*.42]],
+      [[-r,-ry*.78],[0,-ry],[r,-ry*.78],[r*.82,ry*.30],[0,ry],[-r*.82,ry*.30]],
+      [[0,-ry],[-r*.7,-ry*.62],[-r,-ry*.28],[-r*.82,ry*.44],[0,ry],[r*.82,ry*.44],[r,-ry*.28],[r*.7,-ry*.62]],
+      [[0,-ry],[-r*.52,-ry*.60],[-r,-ry*.86],[-r*.81,-ry*.14],[-r,ry*.12],[-r*.55,ry*.62],[0,ry],[r*.55,ry*.62],[r,ry*.12],[r*.81,-ry*.14],[r,-ry*.86],[r*.52,-ry*.60]],
+      [[0,-ry],[-r*.40,-ry*.65],[-r*.80,-ry*.85],[-r,-ry*.38],[-r*.8,0],[-r,ry*.38],[-r*.8,ry*.75],[-r*.40,ry*.63],[0,ry],[r*.40,ry*.63],[r*.8,ry*.75],[r,ry*.38],[r*.8,0],[r,-ry*.38],[r*.80,-ry*.85],[r*.40,-ry*.65]]
+    ][level-1];
+    ctx.globalAlpha*=active?1:.48;
+    const trim=ctx.createLinearGradient(-r,-ry,r,ry);trim.addColorStop(0,'#e4efff');trim.addColorStop(.2,level>=3?'#ffe0a1':'#95b7cd');trim.addColorStop(.48,'#3a465e');trim.addColorStop(.64,level>=3?'#c08a43':'#b4c8db');trim.addColorStop(.86,'#fff6cd');trim.addColorStop(1,'#43576a');
+    const inlay=ctx.createLinearGradient(-r,-ry,r,ry);inlay.addColorStop(0,col);inlay.addColorStop(.40,level>=4?'#2f1d4a':'#314b66');inlay.addColorStop(.6,'#142237');inlay.addColorStop(1,col);
+    if(active){
+      ctx.shadowColor=col;ctx.shadowBlur=8+level*3;
+      ctx.globalAlpha*=.76+.24*charge;gearPoly(shape,trim,col,1.5);ctx.globalAlpha/=.76+.24*charge;
+    }else gearPoly(shape,trim,'#68788a',1);
+    ctx.shadowBlur=0;
+    ctx.save();ctx.scale(.83,.83);gearPoly(shape,inlay,'#e3edf2',.8);ctx.restore();
+    // Rivets, raised metal ribs and central gem become more ornate with each craft.
+    ctx.strokeStyle=level>=3?'#ffe9af':'#b9d0e1';ctx.lineWidth=1.2;ctx.beginPath();ctx.moveTo(0,-ry*.79);ctx.lineTo(0,ry*.81);ctx.moveTo(-r*.72,0);ctx.lineTo(r*.72,0);ctx.stroke();
+    for(let j=0;j<Math.min(shape.length,4+level);j++){const p=shape[Math.floor(j*shape.length/Math.min(shape.length,4+level))];ctx.fillStyle='#fff2ca';ctx.beginPath();ctx.arc(p[0]*.86,p[1]*.86,1.15,0,Math.PI*2);ctx.fill();}
+    ctx.shadowColor=col;ctx.shadowBlur=active?8+level*2:0;gearGem(0,0,4+level*1.2,col);
+    if(level>=4&&active){
+      for(let j=0;j<level;j++){
+        const a=t*.0012+j*Math.PI*2/level,px=Math.cos(a)*(r+4),py=Math.sin(a)*(ry+4);
+        gearGem(px,py,1.5+level*.35,col);
+      }
+    }
+    if(level>=5&&active){ctx.strokeStyle=col;ctx.lineWidth=1.2;ctx.beginPath();ctx.ellipse(0,0,r+6,ry+6,0,t*.001,t*.001+Math.PI*1.65);ctx.stroke();}
+    ctx.restore();
+  }
+`);
+  rep('    drawShieldModel(x+17,y+26,t);','    drawShieldModel(x+(player.face>0?-3:37),y+30,t);');
+  rep('</head>',`<style>
+    .modeSelect{max-width:420px;margin:10px auto 6px;text-align:left;padding:8px 10px;border:1px solid #384d72;border-radius:9px;background:#0b1731}
+    .modeSelect>b{font:bold 11px Segoe UI,Arial;color:#c9ddf8;letter-spacing:.1em}
+    .modeButtons{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:5px 0}
+    .modeButtons button{color:var(--mode-color);border:1px solid #425777;background:#10223c;margin:0;padding:8px 6px;font:bold 13px Segoe UI,Arial;box-shadow:none;border-radius:7px}
+    .modeButtons button.selected{background:var(--mode-color);color:#081222;border-color:var(--mode-color);box-shadow:0 0 12px #9aeaff22}
+    .modeSelect small{font-size:11px;color:#a8bedc;line-height:1.3}
+    .namedBoard button[hidden]{display:none}
+  </style></head>`);
+  return html;
+})(h);
+
 const touch=`<style>#ipadTouch{display:none;position:fixed;z-index:99999;left:0;right:0;bottom:max(12px,env(safe-area-inset-bottom));padding:0 18px;justify-content:space-between;pointer-events:none}.itc{display:flex;gap:9px}.itb{pointer-events:auto;touch-action:none;-webkit-user-select:none;user-select:none;width:66px;height:66px;border-radius:50%;border:1px solid rgba(120,235,255,.5);background:rgba(5,15,38,.68);color:#fff;font:bold 19px Arial;display:flex;align-items:center;justify-content:center;box-shadow:0 0 18px rgba(70,220,255,.14);backdrop-filter:blur(8px)}.itb:active{transform:scale(.92)}#ipadTouch .itb{padding:0;flex-shrink:0}#ipadTouch .itb svg{width:70%;height:70%;pointer-events:none;filter:drop-shadow(0 0 4px #65f7ff66)}#ipadTouch .swordBtn{border-color:#80e6ff}#ipadTouch .laserBtn{border-color:#ff8bb9}#ipadTouch .laserBtn svg{filter:drop-shadow(0 0 4px #ff4b9299)}@media(pointer:coarse),(hover:none){#ipadTouch{display:flex}}@media(pointer:coarse) and (max-height:700px){.itb{width:58px;height:58px;font-size:17px}#ipadTouch{padding:0 10px}}</style><div id="ipadTouch"><div class="itc"><button class="itb" data-code="ArrowLeft">◀</button><button class="itb" data-code="ArrowRight">▶</button></div><div class="itc"><button class="itb" data-code="ArrowDown">✦</button><button type="button" class="itb swordBtn" data-code="KeyS" aria-label="Sword attack" title="Sword attack"><svg viewBox="0 0 48 48" aria-hidden="true" focusable="false"><path d="M12 34 8 38l3 3 4-4 4 3 4-4-5-5 17-17 7-11-11 7-17 17-5-5-4 4Z" fill="#9defff" stroke="#eaffff" stroke-width="1.5" stroke-linejoin="round"/><path d="m18 31 17-17 7-11-21 22Z" fill="#4388c7"/><path d="m9 25 14 14" stroke="#ffd477" stroke-width="4" stroke-linecap="round"/><path d="m16 34-8 8" stroke="#b8753e" stroke-width="5" stroke-linecap="round"/><path d="m7 41 3 3" stroke="#ffe6ad" stroke-width="3" stroke-linecap="round"/></svg></button><button type="button" class="itb laserBtn" data-code="KeyL" aria-label="Laser attack" title="Laser attack"><svg viewBox="0 0 48 48" aria-hidden="true" focusable="false"><path d="m5 30 10-10 11 4 5 5-12 12-6-4 4-7-8 5Z" fill="#395675" stroke="#9defff" stroke-width="1.5" stroke-linejoin="round"/><path d="m14 20 7-6 10 5-5 6Z" fill="#8eb5d8" stroke="#e5faff" stroke-width="1.3"/><path d="m26 22 18-17" stroke="#ff397f" stroke-width="9" stroke-linecap="round" opacity=".33"/><path d="m26 22 18-17" stroke="#ff5f9d" stroke-width="5" stroke-linecap="round"/><path d="m26 22 18-17" stroke="#fff4fc" stroke-width="2" stroke-linecap="round"/><path d="m41 2 1 7 5 2-7 1-2 6-1-7-6-2 7-1Z" fill="#fff2f8"/><circle cx="20" cy="27" r="2.2" fill="#ff8abd"/></svg></button><button class="itb" data-code="Space">⬆</button></div></div><script>(()=>{const fire=(type,code)=>window.dispatchEvent(new KeyboardEvent(type,{code,bubbles:true}));document.querySelectorAll('#ipadTouch .itb').forEach(b=>{const c=b.dataset.code;const on=e=>{e.preventDefault();fire('keydown',c)};const off=e=>{e.preventDefault();fire('keyup',c)};b.addEventListener('pointerdown',on,{passive:false});b.addEventListener('pointerup',off,{passive:false});b.addEventListener('pointercancel',off,{passive:false});b.addEventListener('pointerleave',off,{passive:false});b.addEventListener('contextmenu',e=>e.preventDefault())});document.getElementById('ipadTouch').addEventListener('touchmove',e=>e.preventDefault(),{passive:false})})()<\/script>`;h=h.replace(/<\/body>/i,touch+'</body>');document.open();document.write(h);document.close()})().catch(e=>document.body.textContent='Could not load game: '+e)</script>
