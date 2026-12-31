@@ -1535,7 +1535,7 @@ h=(function separatedPlayfield(html){
     const touchInput=matchMedia('(pointer:coarse),(any-pointer:coarse),(hover:none)').matches||(typeof navigator!=='undefined'&&navigator.maxTouchPoints>0);
     const fullW=Math.max(1,innerWidth),fullH=Math.max(1,innerHeight);
     const w=Math.max(1,gameViewport.clientWidth||fullW),h=Math.max(1,gameViewport.clientHeight||fullH);
-    const sceneScale=Math.max(touchInput?1.18:1.25,760/h,460/w);
+    const sceneScale=Math.max(touchInput?1.09:1.15,710/h,430/w);
     // Keep fall and enemy cleanup thresholds consistent with the original full-screen rules.
     physicsHeight=fullH*(touchInput?Math.max(1.18,900/fullH,460/fullW):1.25);
     W=w*sceneScale;H=h*sceneScale;dpr=Math.min(devicePixelRatio||1,2);
